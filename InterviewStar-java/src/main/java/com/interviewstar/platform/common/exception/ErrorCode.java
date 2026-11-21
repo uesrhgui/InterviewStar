@@ -3,6 +3,12 @@ package com.interviewstar.platform.common.exception;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+/**
+ * 业务错误码枚举，统一维护响应码、默认提示信息与对应的 HTTP 状态。
+ *
+ * @author juntroy
+ * 了解我：www.junnote.cn
+ */
 @Getter
 public enum ErrorCode {
 
@@ -21,6 +27,13 @@ public enum ErrorCode {
     private final String message;
     private final HttpStatus httpStatus;
 
+    /**
+     * 初始化错误码及其默认提示与 HTTP 状态。
+     *
+     * @param code 业务错误码
+     * @param message 默认提示信息
+     * @param httpStatus 对应的 HTTP 状态
+     */
     ErrorCode(int code, String message, HttpStatus httpStatus) {
         this.code = code;
         this.message = message;

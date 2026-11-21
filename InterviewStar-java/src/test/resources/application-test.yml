@@ -7,6 +7,8 @@ spring:
   ai:
     dashscope:
       api-key: test-placeholder
+  flyway:
+    enabled: false
 
 platform:
   cors:

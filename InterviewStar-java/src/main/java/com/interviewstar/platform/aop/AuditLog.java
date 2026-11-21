@@ -5,11 +5,27 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+/**
+ * 审计日志注解，用于标记需要记录操作行为的业务方法。
+ *
+ * @author juntroy
+ * 了解我：www.junnote.cn
+ */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface AuditLog {
 
+    /**
+     * 操作动作标识，如创建、更新或删除。
+     *
+     * @return 动作名称
+     */
     String action();
 
+    /**
+     * 被操作资源标识，用于审计记录中区分业务对象。
+     *
+     * @return 资源名称
+     */
     String resource();
 }
