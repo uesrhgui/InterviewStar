@@ -1,0 +1,43 @@
+# Excluded by project policy
+/docs/
+/old-project/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/application-local.yml
+**/application-local.yaml
+**/application-prod.yml
+**/application-prod.yaml
+**/application-secret.yml
+**/application-secret.yaml
+**/docker-compose.override.yml
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE and OS files
+.DS_Store
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Build and dependency outputs
+**/target/
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+**/coverage/
+
+# Logs and temporary files
+**/logs/
+*.log
+*.tmp
+*.swp

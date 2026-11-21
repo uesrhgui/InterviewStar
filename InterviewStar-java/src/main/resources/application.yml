@@ -1,0 +1,63 @@
+server:
+  port: ${SERVER_PORT:9090}
+
+spring:
+  application:
+    name: interviewstar-server
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:./InterviewStar-java/.env[.properties]
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/interviewstar?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 5s
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY}
+      read-timeout: ${DASHSCOPE_READ_TIMEOUT:600}
+      chat:
+        options:
+          model: ${LLM_MODEL:qwen-plus}
+      embedding:
+        options:
+          model: ${EMBEDDING_MODEL:text-embedding-v3}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+platform:
+  service-name: interviewstar-server
+  slow-request-threshold: 1s
+  cors:
+    allowed-origins:
+      - ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  milvus:
+    host: ${MILVUS_HOST:localhost}
+    port: ${MILVUS_PORT:19530}
+  jwt:
+    secret: ${JWT_SECRET:interviewstar-dev-secret-change-me}
+    expiration: ${JWT_EXPIRATION:86400000}
