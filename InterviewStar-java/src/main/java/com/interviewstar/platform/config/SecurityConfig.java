@@ -7,6 +7,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -62,6 +63,20 @@ public class SecurityConfig {
                                 "/api/v1/user/register",
                                 "/api/v1/user/login")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/question-banks",
+                                "/api/v1/question-banks/*/questions",
+                                "/api/v1/questionBank/get/vo",
+                                "/api/v1/question/get/vo",
+                                "/api/v1/questionBankQuestion/get/vo")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/questionBank/list/page/vo",
+                                "/api/v1/question/list/page/vo",
+                                "/api/v1/question/list/page/vo/sentinel",
+                                "/api/v1/question/search/page/vo",
+                                "/api/v1/questionBankQuestion/list/page/vo")
+                        .permitAll()
                         .requestMatchers(
                                 "/api/v1/user/add",
                                 "/api/v1/user/delete",
@@ -69,10 +84,20 @@ public class SecurityConfig {
                                 "/api/v1/user/get",
                                 "/api/v1/user/get/vo",
                                 "/api/v1/user/list/page",
-                                "/api/v1/user/list/page/vo")
+                                "/api/v1/user/list/page/vo",
+                                "/api/v1/questionBank/list/page",
+                                "/api/v1/question/list/page",
+                                "/api/v1/questionBankQuestion/list/page")
                         .hasRole("ADMIN")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/user/**").authenticated()
+                        .requestMatchers(
+                                "/api/v1/user/**",
+                                "/api/v1/questionBank/**",
+                                "/api/v1/question/**",
+                                "/api/v1/questionBankQuestion/**",
+                                "/api/v1/question-banks/**",
+                                "/api/v1/questions/**")
+                        .authenticated()
                         .anyRequest()
                         .denyAll());
         return http.build();

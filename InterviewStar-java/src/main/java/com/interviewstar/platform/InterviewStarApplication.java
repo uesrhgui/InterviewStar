@@ -11,7 +11,7 @@ import org.springframework.context.annotation.EnableAspectJAutoProxy;
  * @author juntroy
  * 了解我：www.junnote.cn
  */
-@EnableAspectJAutoProxy
+@EnableAspectJAutoProxy(exposeProxy = true)
 @ConfigurationPropertiesScan
 @SpringBootApplication
 public class InterviewStarApplication {
