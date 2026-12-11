@@ -3,7 +3,7 @@ export interface LoginUser {
   userName?: string
   userAvatar?: string
   userProfile?: string
-  userRole: 'USER' | 'ADMIN' | 'BAN'
+  userRole: UserRole
   phoneNumber?: string
   email?: string
   grade?: string
@@ -11,6 +11,19 @@ export interface LoginUser {
   expertiseDirection?: string
   token?: string
   expiresIn?: number
+}
+
+export type UserRole = 'USER' | 'ADMIN' | 'BAN'
+
+export interface ManagedUser {
+  id: number
+  userAccount: string
+  userName?: string
+  userAvatar?: string
+  userProfile?: string
+  userRole: UserRole
+  status: 'ENABLED' | 'DISABLED'
+  createTime?: string
 }
 
 export interface Page<T> {

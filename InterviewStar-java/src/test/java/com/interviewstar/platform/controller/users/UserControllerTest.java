@@ -561,7 +561,40 @@ class UserControllerTest {
                         .content(query))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records[0].userAccount").value("second_user"))
+                .andExpect(jsonPath("$.data.records[0].status").value("ENABLED"))
                 .andExpect(jsonPath("$.data.records[0].userName").value("Page Other"));
+    }
+
+    /**
+     * 验证管理员可按账号筛选用户，并在全局异常处理链路中获得统一校验响应。
+     */
+    @Test
+    void adminCanSearchByAccountAndReceivesUnifiedValidationError() throws Exception {
+        String adminToken = adminToken();
+        register("account_search_user", PASSWORD);
+        register("other_search_user", PASSWORD);
+
+        mockMvc.perform(post("/api/v1/user/list/page/vo")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of(
+                                "userAccount", "account_search",
+                                "current", 1,
+                                "pageSize", 10))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].userAccount").value("account_search_user"))
+                .andExpect(jsonPath("$.data.records[0].status").value("ENABLED"));
+
+        mockMvc.perform(post("/api/v1/user/add")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("userName", "缺少账号"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message").value("用户账号不能为空"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     /**

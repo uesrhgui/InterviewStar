@@ -343,6 +343,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "请求参数为空");
         }
         Long id = userQueryRequest.getId();
+        String userAccount = userQueryRequest.getUserAccount();
         String userName = userQueryRequest.getUserName();
         String userProfile = userQueryRequest.getUserProfile();
         String userRole = userQueryRequest.getUserRole();
@@ -351,6 +352,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         QueryWrapper<User> queryWrapper = new QueryWrapper<>();
         queryWrapper.eq(id != null, "id", id);
         queryWrapper.eq(StringUtils.isNotBlank(userRole), "role", userRole);
+        queryWrapper.like(StringUtils.isNotBlank(userAccount), "username", userAccount);
         queryWrapper.like(StringUtils.isNotBlank(userProfile), "profile", userProfile);
         queryWrapper.like(StringUtils.isNotBlank(userName), "nickname", userName);
         String sortColumn = resolveSortColumn(sortField);

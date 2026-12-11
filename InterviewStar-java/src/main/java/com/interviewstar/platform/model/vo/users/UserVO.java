@@ -17,6 +17,8 @@ public class UserVO implements Serializable {
 
     private Long id;
 
+    private String userAccount;
+
     private String userName;
 
     private String userAvatar;
@@ -24,6 +26,8 @@ public class UserVO implements Serializable {
     private String userProfile;
 
     private String userRole;
+
+    private String status;
 
     private LocalDateTime createTime;
 }

@@ -26,7 +26,12 @@ export function AppLayout() {
           <NavLink to="/interviews/new">AI 面试</NavLink>
           <NavLink to="/interviews">历史记录</NavLink>
           <NavLink to="/profile">个人中心</NavLink>
-          {user?.userRole === 'ADMIN' && <NavLink to="/admin/banks">官方管理</NavLink>}
+          {user?.userRole === 'ADMIN' && (
+            <>
+              <NavLink to="/admin/banks">题库管理</NavLink>
+              <NavLink to="/admin/users">用户管理</NavLink>
+            </>
+          )}
         </nav>
         <div className="user-area">
           <span>{user?.userName || '用户'}{user?.userRole === 'ADMIN' ? ' · 管理员' : ''}</span>

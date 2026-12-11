@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/AppLayout'
 import { LoginPage } from './features/auth/LoginPage'
@@ -7,12 +7,20 @@ import { AdminBanksPage } from './features/question-bank/AdminBankPages'
 import { BankDetailPage } from './features/question-bank/BankDetailPage'
 import { QuestionPracticePage } from './features/practice/QuestionCard'
 import { ProfilePage } from './features/profile/ProfilePage'
+import { AdminUsersPage } from './features/users/AdminUsersPage'
 import { InterviewSetup } from './features/interview/InterviewSetup'
 import { InterviewRoom } from './features/interview/InterviewRoom'
 import { InterviewHistoryPage } from './features/interview/InterviewHistoryPage'
 import { ReportPage } from './features/report/ReportPage'
 import { getCurrentUser } from './api/platformAuth'
 import { useAuthStore } from './auth/authStore'
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  const user = useAuthStore((state) => state.user)
+  if (!user) return <p className="muted">正在验证管理员权限…</p>
+  if (user.userRole !== 'ADMIN') return <Navigate to="/banks" replace />
+  return children
+}
 
 export default function App() {
   const token = useAuthStore((state) => state.token)
@@ -33,8 +41,9 @@ export default function App() {
         <Route path="/" element={<Navigate to="/banks" replace />} />
         <Route path="/banks" element={<BanksPage />} />
         <Route path="/my/banks" element={<BanksPage mine />} />
-        <Route path="/admin/banks" element={<AdminBanksPage />} />
-        <Route path="/admin/questions" element={<AdminBanksPage />} />
+        <Route path="/admin/banks" element={<AdminOnly><AdminBanksPage /></AdminOnly>} />
+        <Route path="/admin/questions" element={<AdminOnly><AdminBanksPage /></AdminOnly>} />
+        <Route path="/admin/users" element={<AdminOnly><AdminUsersPage /></AdminOnly>} />
         <Route path="/banks/:id" element={<BankDetailPage />} />
         <Route path="/my/banks/:id" element={<BankDetailPage />} />
         <Route path="/practice/question/:id" element={<QuestionPracticePage />} />
