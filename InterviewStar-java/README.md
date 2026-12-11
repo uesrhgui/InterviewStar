@@ -173,6 +173,8 @@ Phase 8 已接入旧 Evaluator/ReviewPlanner：报告与复习计划保存到 `i
 
 Phase 9–10 已完成 React SPA：登录注册、官方/个人题库、题目增删改、文件导入进度、刷题、签到、个人中心、面试设置、票据连接、答题、评分、RAG 降级、断线重连和当次报告。前端位于 `InterviewStar-web/`，开发地址为 `http://127.0.0.1:5173`，通过 Vite 代理访问 9090 后端。
 
+Phase 14 增加本人历史记录：`GET /api/v1/interviews` 支持岗位、状态和日期筛选；前端 `/interviews` 按今天、昨天、7 天内、更早分组展示，右侧查看报告和逐题快照，可删除或导出 Markdown。历史只读取已保存的快照，不重新读取当前题库；旧 `interview_records` 迁移按用户要求由用户自行处理。
+
 体验环境当前使用 Docker 容器 `interviewstar-experience-mysql` 的 3307 端口，仅用于本机验收；普通本地运行仍默认使用 `.env` 中的 3306。Milvus 未启动时，混合检索按既有设计降级到 BM25/LLM，不影响题库管理和面试主流程。
 
 ## 启动应用

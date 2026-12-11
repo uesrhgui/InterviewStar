@@ -9,6 +9,7 @@ import { QuestionPracticePage } from './features/practice/QuestionCard'
 import { ProfilePage } from './features/profile/ProfilePage'
 import { InterviewSetup } from './features/interview/InterviewSetup'
 import { InterviewRoom } from './features/interview/InterviewRoom'
+import { InterviewHistoryPage } from './features/interview/InterviewHistoryPage'
 import { ReportPage } from './features/report/ReportPage'
 import { getCurrentUser } from './api/platformAuth'
 import { useAuthStore } from './auth/authStore'
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/my/banks/:id" element={<BankDetailPage />} />
         <Route path="/practice/question/:id" element={<QuestionPracticePage />} />
         <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/interviews" element={<InterviewHistoryPage />} />
         <Route path="/interviews/new" element={<InterviewSetup />} />
         <Route path="/interviews/:id" element={<InterviewRoom />} />
         <Route path="/interviews/:id/report" element={<ReportPage />} />
