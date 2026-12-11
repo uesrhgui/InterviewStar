@@ -16,3 +16,9 @@ platform:
       - http://localhost:5173
   jwt:
     secret: test-only-secret-with-at-least-32-characters
+  rag:
+    auto-rebuild: false
+    outbox-cron: "-"
+  interview:
+    recovery-enabled: false
+    websocket-container-enabled: false

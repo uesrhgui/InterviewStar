@@ -1,6 +1,8 @@
 # InterviewStar 后端服务
 
-InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager。
+InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连。
+
+完整的当前后端接口清单、请求字段、认证方式、错误码和未实现范围见 [InterviewStar 后端接口文档](../docs/API_DOCUMENTATION.md)。
 
 ## 代码与文档规范
 
@@ -16,7 +18,7 @@ InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返
 - Maven 3.9+
 - 本机运行 MySQL 8
 - 本机运行 Redis 7 或更高版本
-- Docker Desktop 或兼容的 Docker 运行环境，用于后续启动 Milvus
+- Docker Desktop 或兼容的 Docker 运行环境，用于启动 Milvus
 
 启动应用前，先创建本地 MySQL 数据库：
 
@@ -106,6 +108,72 @@ Phase 4 保留旧 `/questionBank/**`、`/question/**` 和 `/questionBankQuestion
 `QuestionQueryFacade` 只提供读取方法，查询范围限定为官方公开题库和当前用户个人题库，不能通过传入 `bankIds` 扩大权限。
 
 Spring Data Redis 与迁移后的 Redisson 计数器共用 `spring.data.redis` 配置。Phase 4 只负责事务内生成 outbox 事件，因此本阶段测试不需要启动 Milvus。
+
+## 文件上传与 AI 题目导入
+
+Phase 5 支持 PDF、DOCX、Markdown 和 TXT 文件。文本提取与 AI 解析以 InterviewAgent 旧实现为底座，AI 只负责把原文转换为结构化题目；后端负责严格 JSON 校验、枚举归一化、去重、配额、MySQL 落库和索引事件生成。
+
+| 方法 | 路径 | 认证方式 | 用途 |
+|------|------|----------|------|
+| POST | `/question-banks/{bankId}/imports` | 题库所有者或 `ADMIN` | 上传文件并创建或复用导入任务 |
+| GET | `/imports/{taskId}` | 任务所有者或 `ADMIN` | 查询提取、解析、落库和索引事件状态 |
+
+上传接口使用 `multipart/form-data`，文件字段名为 `file`，请求头必须携带 `Idempotency-Key`：
+
+```bash
+curl -X POST 'http://localhost:9090/api/v1/question-banks/题库ID/imports' \
+  -H 'Authorization: Bearer 替换为登录token' \
+  -H 'Idempotency-Key: 本次请求的唯一键' \
+  -F 'file=@./questions.md'
+```
+
+幂等与文件去重规则：
+
+- 同一用户、同一幂等键、同一题库和相同文件返回原任务，不重复创建题目。
+- 同一幂等键对应不同题库或不同文件时返回 HTTP 409。
+- 不同用户可以使用相同幂等键。
+- 同一用户向同一题库重复上传相同文件时，即使更换幂等键也返回原任务。
+- 文件哈希基于原始字节 SHA-256，不基于 Base64 文本。
+
+默认配额为单文件 32MB、PDF 200 页、50 个解析段、500 道题、60 次模型调用和每用户每日 10 次新建导入。框架上传上限为 40MB，业务层仍严格限制 32MB。原始文件使用用户 ID、UUID 和安全扩展名保存在受控目录，不能通过原始文件名穿越路径。
+
+AI 输出只允许去除完整代码块包裹，不会修复截断 JSON。单段解析失败最多重试一次；失败原因通过任务详情查询。缺答案题目可以导入，但答案保存为 `NULL` 并记录警告，不伪造参考答案。只有成功写入 MySQL 的题目才会产生 UPSERT outbox 事件；Phase 6 的消费者读取这些事件并建立 Milvus/BM25 索引。
+
+相关配置见 `.env.example`，包括存储目录、文件大小、PDF 页数、分段长度、段数、题目数、模型调用次数、每日导入次数、有界执行器和文件保留期限。当前会记录 `retention_expires_at`，实际到期清理与任务明细匿名化留到 Phase 8 数据生命周期阶段，不表示 Phase 5 已实现自动清理。
+
+文件去重与每日配额在单应用进程内按用户串行化复查，并使用数据库题库锁保护最终落库；第一版不宣称支持多实例分布式导入去重。真实 DashScope 的端到端解析需要用户自行配置密钥并联调，测试中的模型响应均为测试替身。
+
+## 索引与混合检索
+
+Phase 6 不新增 HTTP 接口，后端内部检索入口为：
+
+```java
+List<RetrievedQuestion> retrieve(Long userId, List<Long> bankIds, String query, int topK)
+```
+
+题目与关系事务继续写入 outbox。消费者使用稳定文档 ID `q_{questionId}` 幂等更新或删除 Milvus/BM25，失败采用有限指数退避，超时未完成的 `PROCESSING` 事件可恢复。题库禁用、删除或关系失效后，即使收到的是 UPSERT，也会根据 MySQL 当前事实撤销旧索引。
+
+应用就绪后通过独立有界执行器异步全量重建，不阻塞启动。重建使用既有 Redisson 锁 `question:index:lock`，单进程内与增量 worker 互斥；重建期间及重建失败后检索均返回 `INDEX_REBUILDING`，直到一次成功重建才恢复，避免暴露部分索引。Milvus 故障时可降级使用 BM25，BM25 故障时可降级使用 Milvus，两路同时不可用返回明确错误，不伪造空召回。
+
+检索顺序为 Milvus 与 BM25 双路召回、RRF 按题目 ID 去重、MySQL `QuestionQueryFacade` 权限复核、Rerank、再次权限收窄。官方使用共享 BM25，个人题目按用户隔离；`bankIds` 只能缩小范围。重排不能加入他人私有题或指定题库之外的题目。
+
+相关环境变量见 `.env.example` 的 `RAG_*` 配置，包括自动重建、outbox cron、批次、重试、超时、有界执行器和 Rerank 模型。测试使用真实 Testcontainers MySQL、真实 BM25/RRF 和外部模型/Milvus 替身，不在自动化套件中调用真实 DashScope 或 Milvus；真实服务端到端联调仍需在本地基础设施启动后单独验收。
+
+## AI 面试后端
+
+Phase 7 提供四个 REST 入口：创建面试、查询当次会话、查询当次题目快照、签发 WebSocket 票据。创建请求沿用 `jd/resume`，并可指定 `selectedBankIds`；每用户每日最多创建 5 场。所有会话和题目仅所有者可读，响应不包含原始 JD、简历或作答前的参考答案快照。
+
+面试复用 InterviewAgent 的 JDAnalyzer、ResumeMatcher、QuestionPlanner、Interviewer 和 StateGraph 主体。题目在实际展示前写入 `interview_question`，包含题目、参考答案、来源、题型和难度快照；题库后续编辑不会改变历史快照。动态难度保持 8/5/2 阶段上限、每阶段 medium 重置和连续两题调档。评分失败重试一次后保存 `FAILED` 与空分数，不提供默认 50 分。
+
+WebSocket 地址为 `/ws/interview?ticket=一次性票据`。票据 60 秒有效、只能原子消费一次，并绑定用户和面试；长期 JWT 不放入 URL。客户端使用 `start_interview`、`answer`、`quit_interview`，所有消息携带 `interviewId`。同进程断线后 10 分钟内可用新票据恢复当前问题与回答队列，超时或进程重启将活动面试标记为 `INTERRUPTED`。
+
+JD/简历支持纯文本、既有 `[FILE:]` 格式和 HTTP(S) URL。URL 输入限制非公网地址、DNS 重绑定、3 次跳转、15 秒请求超时和 1MB 响应体。相关 `INTERVIEW_*` 配置见 `.env.example`。
+
+Phase 8 已接入旧 Evaluator/ReviewPlanner：报告与复习计划保存到 `interview_report`，低分主题写入 `user_weak_point`，支持当次报告查询、主动删除、180 天原文清理和 365 天报告/快照清理。未回答或全部评分失败不生成虚构报告。
+
+Phase 9–10 已完成 React SPA：登录注册、官方/个人题库、题目增删改、文件导入进度、刷题、签到、个人中心、面试设置、票据连接、答题、评分、RAG 降级、断线重连和当次报告。前端位于 `InterviewStar-web/`，开发地址为 `http://127.0.0.1:5173`，通过 Vite 代理访问 9090 后端。
+
+体验环境当前使用 Docker 容器 `interviewstar-experience-mysql` 的 3307 端口，仅用于本机验收；普通本地运行仍默认使用 `.env` 中的 3306。Milvus 未启动时，混合检索按既有设计降级到 BM25/LLM，不影响题库管理和面试主流程。
 
 ## 启动应用
 

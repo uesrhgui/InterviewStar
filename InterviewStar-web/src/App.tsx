@@ -1,26 +1,48 @@
-/**
- * @author: 公众号：IT杨秀才
- * @doc:后端，AI Agent知识进阶，后端、AI大模型、场景题面试大全：https://golangstar.cn/
- */
-
-import { Sidebar } from './components/Sidebar'
-import { ChatWindow } from './components/ChatWindow'
-import { LoginPage } from './components/LoginPage'
-import { useWebSocket } from './hooks/useWebSocket'
-import { useAuthStore } from './store/authStore'
+import { useEffect } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { AppLayout } from './components/AppLayout'
+import { LoginPage } from './features/auth/LoginPage'
+import { BanksPage } from './features/question-bank/QuestionBankPages'
+import { AdminBanksPage } from './features/question-bank/AdminBankPages'
+import { BankDetailPage } from './features/question-bank/BankDetailPage'
+import { QuestionPracticePage } from './features/practice/QuestionCard'
+import { ProfilePage } from './features/profile/ProfilePage'
+import { InterviewSetup } from './features/interview/InterviewSetup'
+import { InterviewRoom } from './features/interview/InterviewRoom'
+import { ReportPage } from './features/report/ReportPage'
+import { getCurrentUser } from './api/platformAuth'
+import { useAuthStore } from './auth/authStore'
 
 export default function App() {
-  const token = useAuthStore((s) => s.token)
-  const wsRef = useWebSocket()
+  const token = useAuthStore((state) => state.token)
+  const user = useAuthStore((state) => state.user)
+  const setUser = useAuthStore((state) => state.setUser)
 
-  if (!token) {
-    return <LoginPage />
-  }
+  useEffect(() => {
+    if (token && !user) {
+      void getCurrentUser().then(setUser).catch(() => undefined)
+    }
+  }, [token, user, setUser])
+
+  if (!token) return <LoginPage />
 
   return (
-    <div className="flex h-screen bg-white">
-      <Sidebar />
-      <ChatWindow wsRef={wsRef} />
-    </div>
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route path="/" element={<Navigate to="/banks" replace />} />
+        <Route path="/banks" element={<BanksPage />} />
+        <Route path="/my/banks" element={<BanksPage mine />} />
+        <Route path="/admin/banks" element={<AdminBanksPage />} />
+        <Route path="/admin/questions" element={<AdminBanksPage />} />
+        <Route path="/banks/:id" element={<BankDetailPage />} />
+        <Route path="/my/banks/:id" element={<BankDetailPage />} />
+        <Route path="/practice/question/:id" element={<QuestionPracticePage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/interviews/new" element={<InterviewSetup />} />
+        <Route path="/interviews/:id" element={<InterviewRoom />} />
+        <Route path="/interviews/:id/report" element={<ReportPage />} />
+        <Route path="*" element={<Navigate to="/banks" replace />} />
+      </Route>
+    </Routes>
   )
 }

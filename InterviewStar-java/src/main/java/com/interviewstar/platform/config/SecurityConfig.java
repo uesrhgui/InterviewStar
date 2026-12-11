@@ -60,6 +60,7 @@ public class SecurityConfig {
                                 "/health",
                                 "/api/v1/system/ping",
                                 "/actuator/health",
+                                "/ws/interview",
                                 "/api/v1/user/register",
                                 "/api/v1/user/login")
                         .permitAll()
@@ -96,7 +97,10 @@ public class SecurityConfig {
                                 "/api/v1/question/**",
                                 "/api/v1/questionBankQuestion/**",
                                 "/api/v1/question-banks/**",
-                                "/api/v1/questions/**")
+                                "/api/v1/questions/**",
+                                "/api/v1/imports/**",
+                                "/api/v1/interviews/**",
+                                "/api/v1/users/**")
                         .authenticated()
                         .anyRequest()
                         .denyAll());

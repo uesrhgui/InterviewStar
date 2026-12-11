@@ -20,16 +20,13 @@ import com.interviewstar.platform.model.entity.questions.QuestionBank;
 import com.interviewstar.platform.model.entity.questions.QuestionBankQuestion;
 import com.interviewstar.platform.model.entity.users.User;
 import com.interviewstar.platform.model.vo.questions.QuestionVO;
+import com.interviewstar.platform.service.questions.QuestionContentHasher;
 import com.interviewstar.platform.service.questions.QuestionIndexOutboxService;
 import com.interviewstar.platform.service.questions.QuestionPermissionService;
 import com.interviewstar.platform.service.questions.QuestionService;
 import com.interviewstar.platform.service.users.UserService;
 import com.interviewstar.platform.utils.SqlUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +67,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     private final QuestionBankQuestionMapper relationMapper;
     private final QuestionIndexOutboxService outboxService;
     private final ObjectMapper objectMapper;
+    private final QuestionContentHasher contentHasher;
 
     /**
      * 保留旧题目长度校验，并增加数据库必填内容、题型和难度约束。
@@ -135,7 +133,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         question.setSourceType("ADMIN");
         question.setCreatedBy(user.getId());
         validQuestion(question, true);
-        question.setContentHash(calculateContentHash(question));
+        question.setContentHash(contentHasher.hash(question));
         ThrowUtils.throwIf(!this.save(question), ErrorCode.OPERATION_ERROR);
         if (bank != null) {
             QuestionBankQuestion relation = new QuestionBankQuestion();
@@ -436,43 +434,10 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
             question.setDifficulty(difficulty);
         }
         validQuestion(question, false);
-        question.setContentHash(calculateContentHash(question));
+        question.setContentHash(contentHasher.hash(question));
         ThrowUtils.throwIf(!this.updateById(question), ErrorCode.OPERATION_ERROR);
         outboxService.recordUpsert(question.getId(), question.getContentHash());
         return true;
-    }
-
-    /**
-     * 按设计规定的内容字段计算稳定 SHA-256，长度前缀避免拼接歧义。
-     *
-     * @param question 题目实体
-     * @return 64 位小写十六进制哈希
-     */
-    private String calculateContentHash(Question question) {
-        String canonical = List.of(
-                hashPart(question.getTitle()), hashPart(question.getContent()), hashPart(question.getAnswer()),
-                hashPart(question.getTagsJson()), hashPart(question.getSkillsJson()),
-                hashPart(question.getQuestionType()), hashPart(question.getDifficulty())).stream()
-                .collect(Collectors.joining("|"));
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("JDK 缺少 SHA-256 摘要算法", exception);
-        }
-    }
-
-    /**
-     * 为哈希字段添加 UTF-8 字节长度前缀，null 使用独立标记。
-     *
-     * @param value 字段值
-     * @return 无歧义哈希片段
-     */
-    private String hashPart(String value) {
-        if (value == null) {
-            return "-1:";
-        }
-        return value.getBytes(StandardCharsets.UTF_8).length + ":" + value;
     }
 
     /**

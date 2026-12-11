@@ -16,10 +16,10 @@ export function FileUpload({ label, accept, onFileLoaded }: FileUploadProps) {
   const [fileName, setFileName] = useState<string | null>(null)
 
   const handleFile = useCallback((file: File) => {
-    setFileName(file.name)
     const reader = new FileReader()
     reader.onload = () => {
       const base64 = (reader.result as string).split(',')[1]
+      setFileName(file.name)
       onFileLoaded(file.name, base64)
     }
     reader.readAsDataURL(file)
