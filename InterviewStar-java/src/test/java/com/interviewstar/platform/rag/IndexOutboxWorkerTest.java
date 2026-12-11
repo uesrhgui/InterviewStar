@@ -105,8 +105,10 @@ class IndexOutboxWorkerTest {
                 QuestionIndexOutboxMapper.class, QuestionMapper.class, QuestionBankMapper.class,
                 QuestionBankQuestionMapper.class, RagTestSupport.required("MilvusQuestionIndex"),
                 RagTestSupport.required("Bm25IndexManager"), RagTestSupport.required("IndexRebuildService"),
-                PlatformProperties.class
-        }, outboxMapper, questionMapper, bankMapper, relationMapper, milvus, bm25, rebuildService, properties);
+                PlatformProperties.class, com.interviewstar.platform.metrics.PlatformMetrics.class
+        }, outboxMapper, questionMapper, bankMapper, relationMapper, milvus, bm25, rebuildService, properties,
+                new com.interviewstar.platform.metrics.PlatformMetrics(
+                        new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
 
     /**

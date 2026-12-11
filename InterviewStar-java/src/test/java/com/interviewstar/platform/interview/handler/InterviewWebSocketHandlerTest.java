@@ -74,8 +74,11 @@ class InterviewWebSocketHandlerTest {
         executor = Executors.newSingleThreadExecutor();
         properties = new PlatformProperties();
         handler = type.getConstructor(WebSocketTicketService.class, InterviewOrchestrator.class,
-                        InterviewSessionMapper.class, ExecutorService.class, PlatformProperties.class, ObjectMapper.class)
-                .newInstance(ticketService, orchestrator, sessionMapper, executor, properties, objectMapper);
+                        InterviewSessionMapper.class, ExecutorService.class, PlatformProperties.class,
+                        ObjectMapper.class, Class.forName("com.interviewstar.platform.metrics.PlatformMetrics"))
+                .newInstance(ticketService, orchestrator, sessionMapper, executor, properties, objectMapper,
+                        new com.interviewstar.platform.metrics.PlatformMetrics(
+                                new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
 
     /**

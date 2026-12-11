@@ -12,6 +12,7 @@ import com.interviewstar.platform.interview.model.ClientMsg;
 import com.interviewstar.platform.interview.model.InterviewSession;
 import com.interviewstar.platform.interview.model.ServerMsg;
 import com.interviewstar.platform.mapper.interviews.InterviewSessionMapper;
+import com.interviewstar.platform.metrics.PlatformMetrics;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +52,7 @@ public class InterviewWebSocketHandler extends TextWebSocketHandler {
     private final ExecutorService interviewExecutor;
     private final PlatformProperties properties;
     private final ObjectMapper objectMapper;
+    private final PlatformMetrics metrics;
     private final Map<Long, RuntimeState> runtimes = new ConcurrentHashMap<>();
     private final Map<String, RuntimeState> connections = new ConcurrentHashMap<>();
 
@@ -70,13 +72,15 @@ public class InterviewWebSocketHandler extends TextWebSocketHandler {
                                      @org.springframework.beans.factory.annotation.Qualifier("interviewExecutor")
                                      ExecutorService interviewExecutor,
                                      PlatformProperties properties,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     PlatformMetrics metrics) {
         this.ticketService = ticketService;
         this.orchestrator = orchestrator;
         this.sessionMapper = sessionMapper;
         this.interviewExecutor = interviewExecutor;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.metrics = metrics;
     }
 
     /**
@@ -102,6 +106,7 @@ public class InterviewWebSocketHandler extends TextWebSocketHandler {
                 runtime.answerPending = false;
             }
             connections.put(session.getId(), runtime);
+            metrics.setWsActiveSessions(connections.size());
             send(session, ServerMsg.builder().type("connected").content("连接成功")
                     .interviewId(runtime.interviewId).build());
             if (runtime.waitingForAnswer && runtime.lastQuestion != null) {
@@ -126,6 +131,7 @@ public class InterviewWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         RuntimeState runtime = connections.remove(session.getId());
+        metrics.setWsActiveSessions(connections.size());
         if (runtime == null) {
             return;
         }

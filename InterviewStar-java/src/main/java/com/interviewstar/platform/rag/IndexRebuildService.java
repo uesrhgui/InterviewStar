@@ -4,6 +4,7 @@ import com.interviewstar.platform.config.PlatformProperties;
 import com.interviewstar.platform.mapper.questions.QuestionBankMapper;
 import com.interviewstar.platform.mapper.questions.QuestionBankQuestionMapper;
 import com.interviewstar.platform.mapper.questions.QuestionMapper;
+import com.interviewstar.platform.metrics.PlatformMetrics;
 import com.interviewstar.platform.model.entity.questions.Question;
 import com.interviewstar.platform.model.entity.questions.QuestionBank;
 import com.interviewstar.platform.model.entity.questions.QuestionBankQuestion;
@@ -42,6 +43,7 @@ public class IndexRebuildService {
     private final RedissonClient redissonClient;
     private final ExecutorService ragExecutor;
     private final PlatformProperties properties;
+    private final PlatformMetrics metrics;
     private final AtomicBoolean rebuilding = new AtomicBoolean();
     private final AtomicBoolean rebuildFailed = new AtomicBoolean();
 
@@ -64,7 +66,8 @@ public class IndexRebuildService {
                                Bm25IndexManager bm25IndexManager,
                                RedissonClient redissonClient,
                                @Qualifier("ragExecutor") ExecutorService ragExecutor,
-                               PlatformProperties properties) {
+                               PlatformProperties properties,
+                               PlatformMetrics metrics) {
         this.questionMapper = questionMapper;
         this.bankMapper = bankMapper;
         this.relationMapper = relationMapper;
@@ -73,6 +76,7 @@ public class IndexRebuildService {
         this.redissonClient = redissonClient;
         this.ragExecutor = ragExecutor;
         this.properties = properties;
+        this.metrics = metrics;
     }
 
     /**
@@ -110,14 +114,19 @@ public class IndexRebuildService {
     private synchronized void rebuildUnderLock() {
         RLock lock = redissonClient.getLock("question:index:lock");
         lock.lock();
+        long start = System.nanoTime();
         try {
             List<QuestionIndexDocument> documents = loadCurrentDocuments();
             milvusIndex.replaceAll(documents);
             bm25IndexManager.replaceAll(documents);
             rebuildFailed.set(false);
+            metrics.recordIndexRebuild(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - start), true);
             log.info("[RAG:rebuild] 全量索引重建完成，共 {} 道题", documents.size());
         } catch (Exception exception) {
             rebuildFailed.set(true);
+            metrics.recordIndexRebuild(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - start), false);
             log.warn("[RAG:rebuild] 全量索引重建失败，保持检索降级且保留题库管理能力: {}", exception.getMessage());
         } finally {
             if (lock.isHeldByCurrentThread()) {

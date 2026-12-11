@@ -10,6 +10,7 @@ import com.interviewstar.platform.mapper.questions.QuestionMapper;
 import com.interviewstar.platform.model.entity.questions.Question;
 import com.interviewstar.platform.model.entity.questions.QuestionBank;
 import com.interviewstar.platform.model.entity.questions.QuestionBankQuestion;
+import com.interviewstar.platform.metrics.PlatformMetrics;
 import com.interviewstar.platform.model.entity.questions.QuestionIndexOutbox;
 import com.interviewstar.platform.model.vo.questions.QuestionVO;
 import java.time.LocalDateTime;
@@ -40,6 +41,7 @@ public class IndexOutboxWorker {
     private final Bm25IndexManager bm25IndexManager;
     private final IndexRebuildService rebuildService;
     private final PlatformProperties properties;
+    private final PlatformMetrics metrics;
 
     /**
      * 创建 outbox 消费者并复用现有题库 Mapper 与派生索引组件。
@@ -52,6 +54,7 @@ public class IndexOutboxWorker {
      * @param bm25IndexManager BM25 索引管理器
      * @param rebuildService 全量重建服务
      * @param properties 平台配置
+     * @param metrics 指标组件
      */
     public IndexOutboxWorker(QuestionIndexOutboxMapper outboxMapper,
                              QuestionMapper questionMapper,
@@ -60,7 +63,8 @@ public class IndexOutboxWorker {
                              MilvusQuestionIndex milvusIndex,
                              Bm25IndexManager bm25IndexManager,
                              IndexRebuildService rebuildService,
-                             PlatformProperties properties) {
+                             PlatformProperties properties,
+                             PlatformMetrics metrics) {
         this.outboxMapper = outboxMapper;
         this.questionMapper = questionMapper;
         this.bankMapper = bankMapper;
@@ -69,6 +73,7 @@ public class IndexOutboxWorker {
         this.bm25IndexManager = bm25IndexManager;
         this.rebuildService = rebuildService;
         this.properties = properties;
+        this.metrics = metrics;
     }
 
     /**
@@ -91,6 +96,12 @@ public class IndexOutboxWorker {
                     processed++;
                 }
             }
+        }
+        try {
+            metrics.setOutboxBacklog(outboxMapper.selectCount(
+                    new QueryWrapper<QuestionIndexOutbox>().ne("status", "DONE")));
+        } catch (Exception exception) {
+            log.warn("[RAG:outbox] 积压指标更新失败: {}", exception.getMessage());
         }
         return processed;
     }

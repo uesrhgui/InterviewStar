@@ -114,9 +114,10 @@ class IndexRebuildServiceTest {
         rebuildService = RagTestSupport.construct("IndexRebuildService", new Class<?>[] {
                 QuestionMapper.class, QuestionBankMapper.class, QuestionBankQuestionMapper.class,
                 RagTestSupport.required("MilvusQuestionIndex"), RagTestSupport.required("Bm25IndexManager"),
-                RedissonClient.class, ExecutorService.class, PlatformProperties.class
+                RedissonClient.class, ExecutorService.class, PlatformProperties.class,
+                com.interviewstar.platform.metrics.PlatformMetrics.class
         }, questionMapper, bankMapper, relationMapper, milvus, bm25, redisson, executor,
-                new PlatformProperties());
+                new PlatformProperties(), metrics());
     }
 
     /**
@@ -220,9 +221,10 @@ class IndexRebuildServiceTest {
         rebuildService = RagTestSupport.construct("IndexRebuildService", new Class<?>[] {
                 QuestionMapper.class, QuestionBankMapper.class, QuestionBankQuestionMapper.class,
                 MilvusQuestionIndex.class, Bm25IndexManager.class, RedissonClient.class,
-                ExecutorService.class, PlatformProperties.class
+                ExecutorService.class, PlatformProperties.class,
+                com.interviewstar.platform.metrics.PlatformMetrics.class
         }, questionMapper, bankMapper, relationMapper, realIndex, bm25, redisson, executor,
-                new PlatformProperties());
+                new PlatformProperties(), metrics());
 
         rebuild().get(10, TimeUnit.SECONDS);
 
@@ -302,6 +304,16 @@ class IndexRebuildServiceTest {
             return null;
         }).when(milvus);
         replaceAll.invoke(milvus, new Object[] {any()});
+    }
+
+    /**
+     * 创建使用独立注册表的真实指标组件。
+     *
+     * @return 指标组件
+     */
+    private static com.interviewstar.platform.metrics.PlatformMetrics metrics() {
+        return new com.interviewstar.platform.metrics.PlatformMetrics(
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
     }
 
     /**
