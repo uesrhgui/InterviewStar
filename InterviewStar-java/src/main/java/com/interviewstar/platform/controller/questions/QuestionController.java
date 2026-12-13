@@ -7,6 +7,7 @@ import com.alibaba.csp.sentinel.Tracer;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interviewstar.platform.aop.AuditLog;
 import com.interviewstar.platform.common.exception.BusinessException;
 import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.common.exception.ThrowUtils;
@@ -66,6 +67,7 @@ public class QuestionController {
      * @return 新题目 ID
      */
     @PostMapping("/question/add")
+    @AuditLog(action = "CREATE", resource = "QUESTION", description = "新增题目")
     public BaseResponse<Long> addQuestion(@RequestBody QuestionAddRequest addRequest, HttpServletRequest request) {
         return ResultUtils.success(questionService.createQuestion(addRequest, null,
                 userService.getLoginUser(request), true));
@@ -80,6 +82,7 @@ public class QuestionController {
      * @return 新题目 ID
      */
     @PostMapping("/admin/question-banks/{bankId}/questions")
+    @AuditLog(action = "CREATE", resource = "QUESTION", description = "新增官方题库题目")
     public BaseResponse<Long> addOfficialQuestion(@PathVariable Long bankId,
             @RequestBody QuestionAddRequest addRequest, HttpServletRequest request) {
         return ResultUtils.success(questionService.createQuestion(addRequest, bankId,
@@ -95,6 +98,7 @@ public class QuestionController {
      * @return 新题目 ID
      */
     @PostMapping("/question-banks/{bankId}/questions")
+    @AuditLog(action = "CREATE", resource = "QUESTION", description = "新增个人题库题目")
     public BaseResponse<Long> addPersonalQuestion(@PathVariable Long bankId,
             @RequestBody QuestionAddRequest addRequest, HttpServletRequest request) {
         return ResultUtils.success(questionService.createQuestion(addRequest, bankId,
@@ -109,6 +113,7 @@ public class QuestionController {
      * @return 删除结果
      */
     @PostMapping("/question/delete")
+    @AuditLog(action = "DELETE", resource = "QUESTION", description = "删除题目")
     public BaseResponse<Boolean> deleteQuestion(@RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0,
@@ -125,6 +130,7 @@ public class QuestionController {
      * @return 删除结果
      */
     @DeleteMapping("/questions/{questionId}")
+    @AuditLog(action = "DELETE", resource = "QUESTION", description = "删除题目")
     public BaseResponse<Boolean> deleteQuestionById(@PathVariable Long questionId, HttpServletRequest request) {
         return ResultUtils.success(questionService.deleteQuestion(questionId, userService.getLoginUser(request)));
     }
@@ -137,6 +143,7 @@ public class QuestionController {
      * @return 更新结果
      */
     @PostMapping("/question/update")
+    @AuditLog(action = "UPDATE", resource = "QUESTION", description = "更新题目")
     public BaseResponse<Boolean> updateQuestion(@RequestBody QuestionUpdateRequest updateRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionService.updateQuestion(updateRequest, userService.getLoginUser(request)));
@@ -150,6 +157,7 @@ public class QuestionController {
      * @return 更新结果
      */
     @PostMapping("/question/edit")
+    @AuditLog(action = "UPDATE", resource = "QUESTION", description = "编辑题目")
     public BaseResponse<Boolean> editQuestion(@RequestBody QuestionEditRequest editRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionService.updateQuestion(editRequest, userService.getLoginUser(request)));
@@ -164,6 +172,7 @@ public class QuestionController {
      * @return 更新结果
      */
     @PatchMapping("/questions/{questionId}")
+    @AuditLog(action = "UPDATE", resource = "QUESTION", description = "编辑题目")
     public BaseResponse<Boolean> editQuestionById(@PathVariable Long questionId,
             @RequestBody QuestionEditRequest editRequest, HttpServletRequest request) {
         editRequest.setId(questionId);
@@ -318,6 +327,7 @@ public class QuestionController {
      * @return 删除结果
      */
     @PostMapping("/question/delete/batch")
+    @AuditLog(action = "DELETE", resource = "QUESTION", description = "批量删除题目")
     public BaseResponse<Boolean> batchDeleteQuestions(@RequestBody QuestionBatchDeleteRequest batchDeleteRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(batchDeleteRequest == null, ErrorCode.PARAMS_ERROR);

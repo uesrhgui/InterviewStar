@@ -28,4 +28,11 @@ public @interface AuditLog {
      * @return 资源名称
      */
     String resource();
+
+    /**
+     * 面向管理员操作日志展示的中文操作摘要。
+     *
+     * @return 操作摘要
+     */
+    String description() default "";
 }

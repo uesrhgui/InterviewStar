@@ -38,7 +38,8 @@ class SchemaMigrationTest {
             "interview_report",
             "user_weak_point",
             "membership_order",
-            "interview_quota_usage"
+            "interview_quota_usage",
+            "admin_operation_log"
     );
 
     @Container
@@ -68,7 +69,7 @@ class SchemaMigrationTest {
             for (String table : EXPECTED_TABLES) {
                 assertTrue(tableExists(connection, table), "Missing table: " + table);
             }
-            assertEquals(2, countRows(connection, "flyway_schema_history"));
+            assertEquals(3, countRows(connection, "flyway_schema_history"));
             assertEquals(1, countIndex(connection, "question_import_task",
                     "uk_import_task_user_idempotency"));
             assertEquals(1, countIndex(connection, "question_bank_question",
@@ -77,6 +78,8 @@ class SchemaMigrationTest {
                     "uk_interview_quota_user_month"));
             assertEquals(1, countIndex(connection, "membership_order",
                     "uk_membership_order_no"));
+            assertEquals(1, countIndex(connection, "admin_operation_log",
+                    "idx_admin_operation_created"));
         }
     }
 

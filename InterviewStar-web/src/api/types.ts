@@ -119,3 +119,103 @@ export interface MembershipOrder {
   status: 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED'
   createdAt?: string
 }
+
+export interface AdminDashboardOverview {
+  users: {
+    total: number
+    active: number
+    disabled: number
+    admins: number
+    vip: number
+    expiredVip: number
+    banned: number
+    newThisMonth: number
+  }
+  content: {
+    totalBanks: number
+    officialBanks: number
+    personalBanks: number
+    readyBanks: number
+    draftBanks: number
+    memberBanks: number
+    totalQuestions: number
+    officialQuestions: number
+    personalQuestions: number
+    memberQuestions: number
+    newBanksThisMonth: number
+    newQuestionsThisMonth: number
+  }
+  interviews: {
+    total: number
+    thisMonth: number
+    active: number
+    completed: number
+    terminated: number
+    interrupted: number
+    failed: number
+    reports: number
+    weakPoints: number
+  }
+  membership: {
+    vipUsers: number
+    conversionRate: number
+    paidOrders: number
+    paidOrdersThisMonth: number
+    paidRevenueFen: number
+    paidRevenueThisMonthFen: number
+    pendingOrders: number
+  }
+  imports: {
+    total: number
+    processing: number
+    success: number
+    partialSuccess: number
+    failed: number
+  }
+  audit: {
+    total: number
+    today: number
+    thisMonth: number
+    failedToday: number
+  }
+  platform: {
+    freeMonthlyInterviews: number
+    memberMonthlyInterviews: number
+    registrationGiftDays: number
+    mockPaymentEnabled: boolean
+  }
+  recentOperations: AdminOperationLog[]
+  generatedAt: string
+}
+
+export interface AdminOperationLog {
+  id: number
+  adminId: number
+  adminAccount: string
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT'
+  resourceType: string
+  resourceId?: string
+  description: string
+  requestMethod: string
+  requestPath: string
+  resultStatus: 'SUCCESS' | 'FAILED'
+  errorMessage?: string
+  durationMs: number
+  ipAddress?: string
+  userAgent?: string
+  traceId?: string
+  createdAt: string
+}
+
+export interface AdminOperationLogQuery {
+  current: number
+  pageSize: number
+  keyword?: string
+  adminAccount?: string
+  action?: string
+  resourceType?: string
+  resultStatus?: string
+  resourceId?: string
+  startDate?: string
+  endDate?: string
+}

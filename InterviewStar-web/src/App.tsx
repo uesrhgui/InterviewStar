@@ -13,6 +13,8 @@ import { InterviewRoom } from './features/interview/InterviewRoom'
 import { InterviewHistoryPage } from './features/interview/InterviewHistoryPage'
 import { ReportPage } from './features/report/ReportPage'
 import { MembershipPage } from './features/membership/MembershipPage'
+import { SystemOverviewPage } from './features/admin/SystemOverviewPage'
+import { AdminOperationLogsPage } from './features/admin/AdminOperationLogsPage'
 import { getCurrentUser } from './api/platformAuth'
 import { useAuthStore } from './auth/authStore'
 
@@ -42,9 +44,12 @@ export default function App() {
         <Route path="/" element={<Navigate to="/banks" replace />} />
         <Route path="/banks" element={<BanksPage />} />
         <Route path="/my/banks" element={<BanksPage mine />} />
+        <Route path="/admin" element={<AdminOnly><Navigate to="/admin/dashboard" replace /></AdminOnly>} />
+        <Route path="/admin/dashboard" element={<AdminOnly><SystemOverviewPage /></AdminOnly>} />
         <Route path="/admin/banks" element={<AdminOnly><AdminBanksPage /></AdminOnly>} />
         <Route path="/admin/questions" element={<AdminOnly><AdminBanksPage /></AdminOnly>} />
         <Route path="/admin/users" element={<AdminOnly><AdminUsersPage /></AdminOnly>} />
+        <Route path="/admin/audit-logs" element={<AdminOnly><AdminOperationLogsPage /></AdminOnly>} />
         <Route path="/banks/:id" element={<BankDetailPage />} />
         <Route path="/my/banks/:id" element={<BankDetailPage />} />
         <Route path="/practice/question/:id" element={<QuestionPracticePage />} />

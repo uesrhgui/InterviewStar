@@ -1,6 +1,7 @@
 package com.interviewstar.platform.controller.questions;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interviewstar.platform.aop.AuditLog;
 import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.common.exception.ThrowUtils;
 import com.interviewstar.platform.common.request.DeleteRequest;
@@ -49,6 +50,7 @@ public class QuestionBankQuestionController {
      * @return 关系 ID
      */
     @PostMapping("/add")
+    @AuditLog(action = "CREATE", resource = "QUESTION_BANK_QUESTION", description = "绑定题目到题库")
     public BaseResponse<Long> addQuestionBankQuestion(@RequestBody QuestionBankQuestionAddRequest addRequest,
             HttpServletRequest request) {
         return ResultUtils.success(relationService.createRelation(addRequest, userService.getLoginUser(request)));
@@ -62,6 +64,7 @@ public class QuestionBankQuestionController {
      * @return 删除结果
      */
     @PostMapping("/delete")
+    @AuditLog(action = "DELETE", resource = "QUESTION_BANK_QUESTION", description = "删除题库题目关系")
     public BaseResponse<Boolean> deleteQuestionBankQuestion(@RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0,
@@ -78,6 +81,7 @@ public class QuestionBankQuestionController {
      * @return 更新结果
      */
     @PostMapping("/update")
+    @AuditLog(action = "UPDATE", resource = "QUESTION_BANK_QUESTION", description = "更新题库题目关系")
     public BaseResponse<Boolean> updateQuestionBankQuestion(@RequestBody QuestionBankQuestionUpdateRequest updateRequest,
             HttpServletRequest request) {
         return ResultUtils.success(relationService.updateRelation(updateRequest, userService.getLoginUser(request)));
@@ -149,6 +153,7 @@ public class QuestionBankQuestionController {
      * @return 删除结果
      */
     @PostMapping("/remove")
+    @AuditLog(action = "DELETE", resource = "QUESTION_BANK_QUESTION", description = "解绑题库题目关系")
     public BaseResponse<Boolean> removeQuestionBankQuestion(@RequestBody QuestionBankQuestionRemoveRequest removeRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(removeRequest == null || removeRequest.getQuestionBankId() == null
@@ -165,6 +170,7 @@ public class QuestionBankQuestionController {
      * @return 添加结果
      */
     @PostMapping("/add/batch")
+    @AuditLog(action = "CREATE", resource = "QUESTION_BANK_QUESTION", description = "批量绑定题目到题库")
     public BaseResponse<Boolean> batchAddQuestionsToBank(@RequestBody QuestionBankQuestionBatchAddRequest batchAddRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(batchAddRequest == null || batchAddRequest.getQuestionBankId() == null,
@@ -182,6 +188,7 @@ public class QuestionBankQuestionController {
      * @return 移除结果
      */
     @PostMapping("/remove/batch")
+    @AuditLog(action = "DELETE", resource = "QUESTION_BANK_QUESTION", description = "批量解绑题库题目关系")
     public BaseResponse<Boolean> batchRemoveQuestionsFromBank(
             @RequestBody QuestionBankQuestionBatchRemoveRequest batchRemoveRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(batchRemoveRequest == null || batchRemoveRequest.getQuestionBankId() == null,

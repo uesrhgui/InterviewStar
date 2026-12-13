@@ -1,5 +1,6 @@
 package com.interviewstar.platform.controller.questions;
 
+import com.interviewstar.platform.aop.AuditLog;
 import com.interviewstar.platform.common.response.BaseResponse;
 import com.interviewstar.platform.common.response.ResultUtils;
 import com.interviewstar.platform.model.dto.questions.ImportTaskView;
@@ -37,6 +38,7 @@ public class ImportController {
      * @return 导入任务视图
      */
     @PostMapping(value = "/question-banks/{bankId}/imports", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @AuditLog(action = "IMPORT", resource = "QUESTION", description = "上传文件并导入题目")
     public BaseResponse<ImportTaskView> importQuestions(@PathVariable Long bankId,
             @RequestPart("file") MultipartFile file,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {

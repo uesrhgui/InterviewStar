@@ -2,6 +2,7 @@ package com.interviewstar.platform.controller.users;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interviewstar.platform.aop.AuditLog;
 import com.interviewstar.platform.common.exception.BusinessException;
 import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.common.exception.ThrowUtils;
@@ -132,6 +133,7 @@ public class UserController {
      * @return 新用户 ID 的统一响应
      */
     @PostMapping("/add")
+    @AuditLog(action = "CREATE", resource = "USER", description = "新增用户")
     public BaseResponse<Long> addUser(@Valid @RequestBody UserAddRequest userAddRequest) {
         if (userAddRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -160,6 +162,7 @@ public class UserController {
      * @return 删除结果的统一响应
      */
     @PostMapping("/delete")
+    @AuditLog(action = "DELETE", resource = "USER", description = "删除用户")
     public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest) {
         if (deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -175,6 +178,7 @@ public class UserController {
      * @return 更新结果的统一响应
      */
     @PostMapping("/update")
+    @AuditLog(action = "UPDATE", resource = "USER", description = "更新用户信息")
     public BaseResponse<Boolean> updateUser(@Valid @RequestBody UserUpdateRequest userUpdateRequest) {
         if (userUpdateRequest == null || userUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);

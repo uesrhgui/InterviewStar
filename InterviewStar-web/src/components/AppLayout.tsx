@@ -29,8 +29,10 @@ export function AppLayout() {
           <NavLink to="/profile">个人中心</NavLink>
           {user?.userRole === 'ADMIN' && (
             <>
+              <NavLink to="/admin/dashboard">系统总览</NavLink>
               <NavLink to="/admin/banks">题库管理</NavLink>
               <NavLink to="/admin/users">用户管理</NavLink>
+              <NavLink to="/admin/audit-logs">操作日志</NavLink>
             </>
           )}
         </nav>

@@ -4,6 +4,7 @@ import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.interviewstar.platform.aop.AuditLog;
 import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.common.exception.ThrowUtils;
 import com.interviewstar.platform.common.request.DeleteRequest;
@@ -60,6 +61,7 @@ public class QuestionBankController {
      * @return 新题库 ID
      */
     @PostMapping("/questionBank/add")
+    @AuditLog(action = "CREATE", resource = "QUESTION_BANK", description = "新增官方题库")
     public BaseResponse<Long> addQuestionBank(@RequestBody QuestionBankAddRequest addRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionBankService.createQuestionBank(addRequest,
@@ -74,6 +76,7 @@ public class QuestionBankController {
      * @return 新题库 ID
      */
     @PostMapping("/question-banks")
+    @AuditLog(action = "CREATE", resource = "QUESTION_BANK", description = "新增个人题库")
     public BaseResponse<Long> addPersonalQuestionBank(@RequestBody QuestionBankAddRequest addRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionBankService.createQuestionBank(addRequest,
@@ -88,6 +91,7 @@ public class QuestionBankController {
      * @return 删除结果
      */
     @PostMapping("/questionBank/delete")
+    @AuditLog(action = "DELETE", resource = "QUESTION_BANK", description = "删除题库")
     public BaseResponse<Boolean> deleteQuestionBank(@RequestBody DeleteRequest deleteRequest,
             HttpServletRequest request) {
         ThrowUtils.throwIf(deleteRequest == null || deleteRequest.getId() == null || deleteRequest.getId() <= 0,
@@ -104,6 +108,7 @@ public class QuestionBankController {
      * @return 删除结果
      */
     @DeleteMapping("/question-banks/{bankId}")
+    @AuditLog(action = "DELETE", resource = "QUESTION_BANK", description = "删除题库")
     public BaseResponse<Boolean> deleteQuestionBankById(@PathVariable Long bankId, HttpServletRequest request) {
         return ResultUtils.success(questionBankService.deleteQuestionBank(bankId, userService.getLoginUser(request)));
     }
@@ -116,6 +121,7 @@ public class QuestionBankController {
      * @return 更新结果
      */
     @PostMapping("/questionBank/update")
+    @AuditLog(action = "UPDATE", resource = "QUESTION_BANK", description = "更新题库")
     public BaseResponse<Boolean> updateQuestionBank(@RequestBody QuestionBankUpdateRequest updateRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionBankService.updateQuestionBank(updateRequest,
@@ -131,6 +137,7 @@ public class QuestionBankController {
      * @return 更新结果
      */
     @PatchMapping("/question-banks/{bankId}")
+    @AuditLog(action = "UPDATE", resource = "QUESTION_BANK", description = "更新题库")
     public BaseResponse<Boolean> updateQuestionBankById(@PathVariable Long bankId,
             @RequestBody QuestionBankUpdateRequest updateRequest, HttpServletRequest request) {
         updateRequest.setId(bankId);
@@ -145,6 +152,7 @@ public class QuestionBankController {
      * @return 更新结果
      */
     @PostMapping("/questionBank/edit")
+    @AuditLog(action = "UPDATE", resource = "QUESTION_BANK", description = "编辑题库")
     public BaseResponse<Boolean> editQuestionBank(@RequestBody QuestionBankEditRequest editRequest,
             HttpServletRequest request) {
         return ResultUtils.success(questionBankService.updateQuestionBank(editRequest,

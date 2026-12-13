@@ -1,6 +1,6 @@
 # InterviewStar 后端服务
 
-InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付。
+InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付；Phase 16 增加管理员系统总览与数据库操作日志。
 
 完整的当前后端接口清单、请求字段、认证方式、错误码和未实现范围见 [InterviewStar 后端接口文档](../docs/API_DOCUMENTATION.md)。
 
@@ -192,6 +192,19 @@ Phase 14 增加本人历史记录：`GET /api/v1/interviews` 支持岗位、状�
 支付当前只实现模拟回调，不会真实扣款。相关配置见 `.env.example` 的 `MEMBERSHIP_*`；生产环境必须设置 `MEMBERSHIP_MOCK_PAYMENT_ENABLED=false`，待接入微信/支付宝后再开放购买。
 
 Phase 15 数据库结构由 Flyway `V2__membership_and_interview_quota.sql` 管理。升级并重启后端时会自动执行 V2；执行前请备份现有数据库，不要手工修改已冻结的 V1。
+
+## 管理员总览与操作日志
+
+管理员接口位于 `/api/v1/admin`：
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/dashboard/overview` | 用户、VIP、题库、题目、面试、收入、导入和审计实时指标 |
+| POST | `/operation-logs/list` | 操作管理员、动作、资源、结果和日期范围筛选日志 |
+
+当前审计覆盖管理员用户管理、官方/个人题库和题目增删改、题库题目关系绑定/解绑、文件导入。成功和失败均记录；普通用户操作不写入；不保存原始请求体。日志写入使用独立事务，不会影响原业务。
+
+V3 新增 `admin_operation_log` 表，SQL 位于 `src/main/resources/db/migration/V3__admin_operation_log.sql`。可手工执行，也可在重启后由 Flyway 自动执行；若手工执行，脚本使用 `CREATE TABLE IF NOT EXISTS`，后续 Flyway 不会因表已存在而失败。
 
 ## 启动应用
 
