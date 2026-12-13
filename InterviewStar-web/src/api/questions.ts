@@ -9,7 +9,10 @@ export async function getBank(id: number) {
   return apiRequest<QuestionBank>(`/questionBank/get/vo${queryString({ id })}`)
 }
 
-export async function createBank(payload: { title: string; description?: string }, official = false) {
+export async function createBank(
+  payload: { title: string; description?: string; memberOnly?: boolean },
+  official = false,
+) {
   return apiRequest<number>(official ? '/questionBank/add' : '/question-banks', {
     method: 'POST',
     body: JSON.stringify(payload),

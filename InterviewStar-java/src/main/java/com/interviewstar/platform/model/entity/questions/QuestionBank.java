@@ -38,5 +38,7 @@ public class QuestionBank extends BaseEntity implements Serializable {
 
     private String status;
 
+    private Boolean memberOnly;
+
     private Long createdBy;
 }

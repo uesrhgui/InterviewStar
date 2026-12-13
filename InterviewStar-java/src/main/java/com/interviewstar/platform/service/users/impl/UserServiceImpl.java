@@ -6,6 +6,7 @@ import com.interviewstar.platform.common.exception.BusinessException;
 import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.constant.CommonConstant;
 import com.interviewstar.platform.constant.RedisConstant;
+import com.interviewstar.platform.config.PlatformProperties;
 import com.interviewstar.platform.mapper.users.UserMapper;
 import com.interviewstar.platform.model.dto.users.UserQueryRequest;
 import com.interviewstar.platform.model.entity.users.User;
@@ -21,6 +22,8 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
@@ -46,6 +49,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
     private static final String STATUS_ENABLED = "ENABLED";
     private static final String STATUS_DISABLED = "DISABLED";
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final Map<String, String> SORT_FIELD_COLUMNS = Map.ofEntries(
             Map.entry("id", "id"),
             Map.entry("createTime", "created_at"),
@@ -74,8 +78,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Resource
     private JwtBlacklistService jwtBlacklistService;
 
+    @Resource
+    private PlatformProperties properties;
+
     /**
-     * 按旧注册流程校验参数、检查账号唯一性并保存用户，返回新用户 ID。
+     * 按旧注册流程校验参数、检查账号唯一性、写入新用户会员赠送并保存，返回新用户 ID。
      *
      * @param userAccount 用户账号
      * @param userPassword 用户密码
@@ -111,6 +118,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             user.setUserPassword(passwordEncoder.encode(userPassword));
             user.setUserRole(UserRoleEnum.USER.getValue());
             user.setStatus(STATUS_ENABLED);
+            int giftDays = properties.getMembership().getRegistrationGiftDays();
+            if (giftDays > 0) {
+                user.setMemberExpireAt(LocalDateTime.now(BUSINESS_ZONE).plusDays(giftDays));
+            }
             boolean saveResult;
             try {
                 saveResult = this.save(user);

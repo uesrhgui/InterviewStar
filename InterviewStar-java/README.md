@@ -1,6 +1,6 @@
 # InterviewStar 后端服务
 
-InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连。
+InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付。
 
 完整的当前后端接口清单、请求字段、认证方式、错误码和未实现范围见 [InterviewStar 后端接口文档](../docs/API_DOCUMENTATION.md)。
 
@@ -78,7 +78,7 @@ docker compose up -d
 | POST | `/user/add/sign_in` | Bearer JWT | 在 Redis Bitmap 中记录当日签到 |
 | GET | `/user/get/sign_in` | Bearer JWT | 查询当前用户年度签到日期 |
 
-注册请求使用 `userAccount`、`userPassword` 和 `checkPassword`，登录请求只使用 `userAccount` 和 `userPassword`。账号至少包含 4 个字符；密码至少包含 8 个字符，且 UTF-8 编码后不超过 72 字节，避免 BCrypt 输入被截断。`checkPassword` 必填且必须与 `userPassword` 一致，不一致时返回 HTTP 400，不会创建用户。
+注册请求使用 `userAccount`、`userPassword` 和 `checkPassword`，登录请求只使用 `userAccount` 和 `userPassword`。账号至少包含 4 个字符；密码至少包含 8 个字符，且 UTF-8 编码后不超过 72 字节，避免 BCrypt 输入被截断。`checkPassword` 必填且必须与 `userPassword` 一致，不一致时返回 HTTP 400，不会创建用户。自助注册成功默认赠送 30 天会员，管理员后台创建用户不自动赠送。
 
 注册成功只返回新用户 ID，不自动签发令牌。登录返回 `token`、`tokenType`、`expiresIn` 及其他 `LoginUserVO` 字段。后续请求通过 `Authorization: Bearer <token>` 携带令牌。
 
@@ -161,7 +161,7 @@ List<RetrievedQuestion> retrieve(Long userId, List<Long> bankIds, String query, 
 
 ## AI 面试后端
 
-Phase 7 提供四个 REST 入口：创建面试、查询当次会话、查询当次题目快照、签发 WebSocket 票据。创建请求沿用 `jd/resume`，并可指定 `selectedBankIds`；每用户每日最多创建 5 场。所有会话和题目仅所有者可读，响应不包含原始 JD、简历或作答前的参考答案快照。
+Phase 7 提供四个 REST 入口：创建面试、查询当次会话、查询当次题目快照、签发 WebSocket 票据。创建请求沿用 `jd/resume`，并可指定 `selectedBankIds`；Phase 15 起按自然月限额，普通用户每月 1 场、有效会员每月 3 场，管理员不限。所有会话和题目仅所有者可读，响应不包含原始 JD、简历或作答前的参考答案快照。
 
 面试复用 InterviewAgent 的 JDAnalyzer、ResumeMatcher、QuestionPlanner、Interviewer 和 StateGraph 主体。题目在实际展示前写入 `interview_question`，包含题目、参考答案、来源、题型和难度快照；题库后续编辑不会改变历史快照。动态难度保持 8/5/2 阶段上限、每阶段 medium 重置和连续两题调档。评分失败重试一次后保存 `FAILED` 与空分数，不提供默认 50 分。
 
@@ -176,6 +176,22 @@ Phase 9–10 已完成 React SPA：登录注册、官方/个人题库、题目�
 Phase 14 增加本人历史记录：`GET /api/v1/interviews` 支持岗位、状态和日期筛选；前端 `/interviews` 按今天、昨天、7 天内、更早分组展示，右侧查看报告和逐题快照，可删除或导出 Markdown。历史只读取已保存的快照，不重新读取当前题库；旧 `interview_records` 迁移按用户要求由用户自行处理。
 
 体验环境当前使用 Docker 容器 `interviewstar-experience-mysql` 的 3307 端口，仅用于本机验收；普通本地运行仍默认使用 `.env` 中的 3306。Milvus 未启动时，混合检索按既有设计降级到 BM25/LLM，不影响题库管理和面试主流程。
+
+## 会员模块
+
+会员接口统一位于 `/api/v1/membership`：
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/me` | 查询会员状态、到期时间和本月面试额度 |
+| POST | `/orders` | 创建待支付会员订单 |
+| POST | `/orders/{orderNo}/mock-pay` | 模拟支付并开通/顺延会员 |
+
+默认套餐为 30 天、19.90 元；自助注册赠送 30 天会员体验，管理员后台创建用户不赠送。普通用户每月 1 次 AI 面试，有效会员每月 3 次，管理员不限。官方题库和官方题目可标记为 `memberOnly`，个人资源不能设为会员专享。非会员访问锁定内容返回 `40301`，面试额度耗尽返回 `42901`。
+
+支付当前只实现模拟回调，不会真实扣款。相关配置见 `.env.example` 的 `MEMBERSHIP_*`；生产环境必须设置 `MEMBERSHIP_MOCK_PAYMENT_ENABLED=false`，待接入微信/支付宝后再开放购买。
+
+Phase 15 数据库结构由 Flyway `V2__membership_and_interview_quota.sql` 管理。升级并重启后端时会自动执行 V2；执行前请备份现有数据库，不要手工修改已冻结的 V1。
 
 ## 启动应用
 

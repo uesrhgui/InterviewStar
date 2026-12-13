@@ -162,7 +162,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<BaseResponse<Void>> handleUnexpected(Exception exception) {
         log.error("Unexpected exception type={} traceId={}",
-                exception.getClass().getName(), TraceContext.currentOrNew());
+                exception.getClass().getName(), TraceContext.currentOrNew(), exception);
         return errorResponse(ErrorCode.SYSTEM_ERROR);
     }
 

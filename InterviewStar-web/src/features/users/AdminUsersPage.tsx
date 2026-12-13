@@ -42,8 +42,28 @@ function formatTime(value?: string) {
   }).format(new Date(value))
 }
 
-function initials(user: ManagedUser) {
+function userInitials(user: ManagedUser) {
   return (user.userName || user.userAccount || String(user.id)).slice(0, 1).toUpperCase()
+}
+
+function UserAvatar({ user }: { user: ManagedUser }) {
+  const [failed, setFailed] = useState(false)
+  const displayName = user.userName || user.userAccount || `用户 ${user.id}`
+
+  if (!user.userAvatar || failed) {
+    return <span className="user-avatar" aria-hidden="true">{userInitials(user)}</span>
+  }
+
+  return (
+    <img
+      className="user-avatar"
+      src={user.userAvatar}
+      alt={`${displayName} 的头像`}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  )
 }
 
 export function AdminUsersPage() {
@@ -341,7 +361,7 @@ export function AdminUsersPage() {
                     <tr key={user.id}>
                       <td>
                         <div className="user-identity">
-                          <span className="user-avatar">{initials(user)}</span>
+                          <UserAvatar user={user} />
                           <div>
                             <strong>{user.userName || '未设置昵称'}</strong>
                             <span>#{user.id}</span>

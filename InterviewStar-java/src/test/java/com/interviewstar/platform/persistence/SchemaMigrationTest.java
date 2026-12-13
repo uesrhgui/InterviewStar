@@ -36,7 +36,9 @@ class SchemaMigrationTest {
             "interview_session",
             "interview_question",
             "interview_report",
-            "user_weak_point"
+            "user_weak_point",
+            "membership_order",
+            "interview_quota_usage"
     );
 
     @Container
@@ -66,11 +68,15 @@ class SchemaMigrationTest {
             for (String table : EXPECTED_TABLES) {
                 assertTrue(tableExists(connection, table), "Missing table: " + table);
             }
-            assertEquals(1, countRows(connection, "flyway_schema_history"));
+            assertEquals(2, countRows(connection, "flyway_schema_history"));
             assertEquals(1, countIndex(connection, "question_import_task",
                     "uk_import_task_user_idempotency"));
             assertEquals(1, countIndex(connection, "question_bank_question",
                     "uk_bank_question"));
+            assertEquals(1, countIndex(connection, "interview_quota_usage",
+                    "uk_interview_quota_user_month"));
+            assertEquals(1, countIndex(connection, "membership_order",
+                    "uk_membership_order_no"));
         }
     }
 
@@ -96,6 +102,20 @@ class SchemaMigrationTest {
                         (title, owner_type, owner_id, visibility, status)
                     VALUES
                         ('invalid-system-bank', 'SYSTEM', 1, 'PUBLIC', 'READY')
+                    """));
+
+            assertThrows(SQLException.class, () -> statement.executeUpdate("""
+                    INSERT INTO question_bank
+                        (title, owner_type, owner_id, visibility, status, member_only)
+                    VALUES
+                        ('invalid-member-bank', 'USER', 1, 'PRIVATE', 'READY', 1)
+                    """));
+
+            assertThrows(SQLException.class, () -> statement.executeUpdate("""
+                    INSERT INTO membership_order
+                        (order_no, user_id, plan_code, plan_name, amount_fen, duration_days)
+                    VALUES
+                        ('invalid-order', 1, 'monthly', '月度会员', -1, 30)
                     """));
         }
     }

@@ -22,6 +22,7 @@ import com.interviewstar.platform.model.vo.questions.QuestionBankVO;
 import com.interviewstar.platform.service.questions.QuestionBankService;
 import com.interviewstar.platform.service.questions.QuestionIndexOutboxService;
 import com.interviewstar.platform.service.questions.QuestionPermissionService;
+import com.interviewstar.platform.service.membership.MembershipService;
 import com.interviewstar.platform.service.users.UserService;
 import com.interviewstar.platform.utils.SqlUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,6 +68,7 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
     private final QuestionBankQuestionMapper relationMapper;
     private final QuestionMapper questionMapper;
     private final QuestionIndexOutboxService outboxService;
+    private final MembershipService membershipService;
 
     /**
      * 保留旧题库参数校验规则，并补充当前状态枚举校验。
@@ -116,6 +118,7 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         bank.setOwnerId(official ? null : user.getId());
         bank.setVisibility(official ? PUBLIC : PRIVATE);
         bank.setStatus(StringUtils.defaultIfBlank(addRequest.getStatus(), official ? "READY" : "DRAFT"));
+        bank.setMemberOnly(official && Boolean.TRUE.equals(addRequest.getMemberOnly()));
         bank.setCreatedBy(user.getId());
         validQuestionBank(bank, true);
         ThrowUtils.throwIf(!this.save(bank), ErrorCode.OPERATION_ERROR);
@@ -135,7 +138,7 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         ThrowUtils.throwIf(updateRequest == null || updateRequest.getId() == null, ErrorCode.PARAMS_ERROR);
         QuestionBank bank = permissionService.requireBankWritableForUpdate(updateRequest.getId(), user);
         return applyUpdate(bank, updateRequest.getTitle(), updateRequest.getDescription(), updateRequest.getPicture(),
-                updateRequest.getVisibility(), updateRequest.getStatus());
+                updateRequest.getVisibility(), updateRequest.getStatus(), updateRequest.getMemberOnly());
     }
 
     /**
@@ -151,7 +154,7 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         ThrowUtils.throwIf(editRequest == null || editRequest.getId() == null, ErrorCode.PARAMS_ERROR);
         QuestionBank bank = permissionService.requireBankWritableForUpdate(editRequest.getId(), user);
         return applyUpdate(bank, editRequest.getTitle(), editRequest.getDescription(), editRequest.getPicture(),
-                editRequest.getVisibility(), editRequest.getStatus());
+                editRequest.getVisibility(), editRequest.getStatus(), editRequest.getMemberOnly());
     }
 
     /**
@@ -254,7 +257,7 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
     public QuestionBankVO getQuestionBankVO(QuestionBank questionBank, HttpServletRequest request) {
         Long relatedUserId = questionBank.getOwnerId() == null ? questionBank.getCreatedBy() : questionBank.getOwnerId();
         User user = relatedUserId == null ? null : userService.getById(relatedUserId);
-        return toVO(questionBank, user);
+        return toVO(questionBank, user, userService.getLoginUserPermitNull(request));
     }
 
     /**
@@ -275,9 +278,10 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, User> users = userIds.isEmpty() ? Map.of() : userService.listByIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, value -> value));
+        User currentUser = userService.getLoginUserPermitNull(request);
         result.setRecords(page.getRecords().stream().map(bank -> {
             Long userId = bank.getOwnerId() == null ? bank.getCreatedBy() : bank.getOwnerId();
-            return toVO(bank, users.get(userId));
+            return toVO(bank, userId == null ? null : users.get(userId), currentUser);
         }).toList());
         return result;
     }
@@ -291,12 +295,14 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
      * @param picture 新图片
      * @param visibility 新可见范围
      * @param status 新状态
+     * @param memberOnly 新会员专享标记
      * @return 更新成功返回 true
      */
     private boolean applyUpdate(QuestionBank bank, String title, String description, String picture,
-            String visibility, String status) {
+            String visibility, String status, Boolean memberOnly) {
         String oldVisibility = bank.getVisibility();
         String oldStatus = bank.getStatus();
+        Boolean oldMemberOnly = bank.getMemberOnly();
         if (title != null) {
             bank.setTitle(title);
         }
@@ -315,9 +321,15 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         if (status != null) {
             bank.setStatus(status);
         }
+        if (memberOnly != null) {
+            boolean valid = SYSTEM.equals(bank.getOwnerType()) || !Boolean.TRUE.equals(memberOnly);
+            ThrowUtils.throwIf(!valid, ErrorCode.PARAMS_ERROR, "个人题库不能设置为会员专享");
+            bank.setMemberOnly(Boolean.TRUE.equals(memberOnly));
+        }
         validQuestionBank(bank, false);
         ThrowUtils.throwIf(!this.updateById(bank), ErrorCode.OPERATION_ERROR);
-        if (!Objects.equals(oldVisibility, bank.getVisibility()) || !Objects.equals(oldStatus, bank.getStatus())) {
+        if (!Objects.equals(oldVisibility, bank.getVisibility()) || !Objects.equals(oldStatus, bank.getStatus())
+                || !Objects.equals(oldMemberOnly, bank.getMemberOnly())) {
             writeBankQuestionUpserts(bank.getId());
         }
         return true;
@@ -345,11 +357,16 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
      *
      * @param bank 题库实体
      * @param user 关联用户
+     * @param currentUser 当前访问用户
      * @return 题库 VO
      */
-    private QuestionBankVO toVO(QuestionBank bank, User user) {
+    private QuestionBankVO toVO(QuestionBank bank, User user, User currentUser) {
         QuestionBankVO view = QuestionBankVO.objToVo(bank);
         view.setUser(userService.getUserVO(user));
+        boolean accessible = !SYSTEM.equals(bank.getOwnerType())
+                || !Boolean.TRUE.equals(bank.getMemberOnly())
+                || membershipService.hasMemberAccess(currentUser);
+        view.setAccessible(accessible);
         return view;
     }
 }

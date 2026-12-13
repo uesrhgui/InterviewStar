@@ -32,6 +32,8 @@ public class QuestionDTO {
 
     private Long ownerId;
 
+    private Boolean memberOnly;
+
     private List<Long> bankIds;
 
     private String contentHash;

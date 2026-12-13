@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createInterview } from '../../api/interviews'
 import { listBanks } from '../../api/questions'
-import type { QuestionBank } from '../../api/types'
+import { getMembershipStatus } from '../../api/membership'
+import type { MembershipStatus, QuestionBank } from '../../api/types'
 import { FileUpload } from '../../components/FileUpload'
 
 export function InterviewSetup() {
@@ -15,14 +16,19 @@ export function InterviewSetup() {
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [membership, setMembership] = useState<MembershipStatus | null>(null)
 
   useEffect(() => {
-    Promise.all([listBanks('OFFICIAL'), listBanks('MINE')])
-      .then(([official, mine]) => setBanks([...official.records, ...mine.records]))
+    Promise.all([listBanks('OFFICIAL'), listBanks('MINE'), getMembershipStatus()])
+      .then(([official, mine, status]) => {
+        setBanks([...official.records, ...mine.records])
+        setMembership(status)
+      })
       .catch((reason) => setError(reason.message))
   }, [])
 
   function toggle(id: number) {
+    if (banks.some((bank) => bank.id === id && bank.accessible === false)) return
     setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
   }
 
@@ -39,6 +45,7 @@ export function InterviewSetup() {
       navigate(`/interviews/${id}`)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '创建面试失败')
+      void getMembershipStatus().then(setMembership).catch(() => undefined)
     } finally {
       setLoading(false)
     }
@@ -62,14 +69,47 @@ export function InterviewSetup() {
       <fieldset className="panel">
         <legend>可选题库范围（不选表示全部可见题库）</legend>
         <div className="tag-row">
-          {banks.map((bank) => <label className="bank-option" key={bank.id}>
-            <input type="checkbox" checked={selected.includes(bank.id)} onChange={() => toggle(bank.id)} />
-            {bank.title}
-          </label>)}
+          {banks.map((bank) => {
+            const locked = bank.accessible === false
+            return (
+              <label className={`bank-option ${locked ? 'locked' : ''}`} key={bank.id}>
+                <input
+                  type="checkbox"
+                  checked={!locked && selected.includes(bank.id)}
+                  disabled={locked}
+                  onChange={() => toggle(bank.id)}
+                />
+                <span>{bank.title}</span>
+                {locked && <span className="tag member-tag">会员专享</span>}
+              </label>
+            )
+          })}
         </div>
       </fieldset>
+      {membership && (
+        <div className={`quota-banner ${!membership.unlimited && membership.monthlyInterviewRemaining === 0 ? 'locked' : ''}`}>
+          <div>
+            <strong>{membership.unlimited ? '管理员面试额度不限' : `本月剩余 ${membership.monthlyInterviewRemaining} 次`}</strong>
+            <span>{membership.unlimited
+              ? '创建面试不消耗会员月度额度'
+              : `普通用户每月 1 次，会员每月 3 次；本月已使用 ${membership.monthlyInterviewUsed} 次`}</span>
+          </div>
+          {!membership.unlimited && membership.monthlyInterviewRemaining === 0 && (
+            <button className="button" onClick={() => navigate('/membership')}>开通会员</button>
+          )}
+          {!membership.unlimited && membership.monthlyInterviewRemaining > 0 && !membership.memberActive && (
+            <button className="text-button" onClick={() => navigate('/membership')}>升级会员</button>
+          )}
+        </div>
+      )}
       {error && <p className="form-error">{error}</p>}
-      <button className="button primary" disabled={loading} onClick={submit}>{loading ? '创建中…' : '创建并进入面试'}</button>
+      <button
+        className="button primary"
+        disabled={loading || Boolean(membership && !membership.unlimited && membership.monthlyInterviewRemaining <= 0)}
+        onClick={submit}
+      >
+        {loading ? '创建中…' : '创建并进入面试'}
+      </button>
     </section>
   )
 }

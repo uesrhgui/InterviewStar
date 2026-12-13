@@ -39,6 +39,8 @@ public class LoginUserVO implements Serializable {
 
     private String expertiseDirection;
 
+    private LocalDateTime memberExpireAt;
+
     private String token;
 
     private String tokenType;

@@ -333,6 +333,8 @@ class IndexOutboxWorkerTest {
         jdbcTemplate.update("DELETE FROM question_import_task");
         jdbcTemplate.update("DELETE FROM question");
         jdbcTemplate.update("DELETE FROM question_bank");
+        jdbcTemplate.update("DELETE FROM membership_order");
+        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
     }
 }

@@ -29,5 +29,7 @@ public class UserVO implements Serializable {
 
     private String status;
 
+    private LocalDateTime memberExpireAt;
+
     private LocalDateTime createTime;
 }

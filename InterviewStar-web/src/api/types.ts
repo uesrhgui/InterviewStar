@@ -9,6 +9,7 @@ export interface LoginUser {
   grade?: string
   workExperience?: string
   expertiseDirection?: string
+  memberExpireAt?: string
   token?: string
   expiresIn?: number
 }
@@ -23,6 +24,7 @@ export interface ManagedUser {
   userProfile?: string
   userRole: UserRole
   status: 'ENABLED' | 'DISABLED'
+  memberExpireAt?: string
   createTime?: string
 }
 
@@ -42,17 +44,21 @@ export interface QuestionBank {
   ownerId?: number
   visibility: 'PUBLIC' | 'PRIVATE'
   status: 'DRAFT' | 'READY' | 'DISABLED'
+  memberOnly?: boolean
+  accessible?: boolean
 }
 
 export interface Question {
   id: number
   title: string
-  content: string
+  content?: string | null
   answer?: string
   questionType: 'BASIC' | 'EXPERIENCE' | 'DESIGN' | 'ALGORITHM'
   difficulty: 'EASY' | 'MEDIUM' | 'HARD'
   ownerType: 'SYSTEM' | 'USER'
   ownerId?: number
+  memberOnly?: boolean
+  accessible?: boolean
   tagList?: string[]
   skillList?: string[]
 }
@@ -65,6 +71,7 @@ export interface QuestionInput {
   difficulty?: string
   tagList?: string[]
   skillList?: string[]
+  memberOnly?: boolean
 }
 
 export interface ImportTask {
@@ -84,4 +91,31 @@ export interface WeakPoint {
   hitCount: number
   wrongCount: number
   lastSeen: string
+}
+
+export interface MembershipStatus {
+  memberActive: boolean
+  memberExpireAt?: string
+  usageMonth: string
+  monthlyInterviewUsed: number
+  monthlyInterviewLimit: number
+  monthlyInterviewRemaining: number
+  memberMonthlyInterviews: number
+  unlimited: boolean
+  planCode: string
+  planName: string
+  priceFen: number
+  durationDays: number
+  mockPaymentEnabled: boolean
+}
+
+export interface MembershipOrder {
+  orderNo: string
+  planCode: string
+  planName: string
+  amountFen: number
+  durationDays: number
+  channel: 'MOCK' | 'WECHAT' | 'ALIPAY'
+  status: 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED'
+  createdAt?: string
 }

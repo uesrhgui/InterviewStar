@@ -6,12 +6,14 @@ import com.interviewstar.platform.common.exception.ErrorCode;
 import com.interviewstar.platform.mapper.questions.QuestionBankMapper;
 import com.interviewstar.platform.mapper.questions.QuestionBankQuestionMapper;
 import com.interviewstar.platform.mapper.questions.QuestionMapper;
+import com.interviewstar.platform.mapper.users.UserMapper;
 import com.interviewstar.platform.model.entity.questions.Question;
 import com.interviewstar.platform.model.entity.questions.QuestionBank;
 import com.interviewstar.platform.model.entity.questions.QuestionBankQuestion;
 import com.interviewstar.platform.model.entity.users.User;
 import com.interviewstar.platform.model.enums.users.UserRoleEnum;
 import com.interviewstar.platform.service.questions.QuestionPermissionService;
+import com.interviewstar.platform.service.membership.MembershipService;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,8 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
     private final QuestionBankMapper questionBankMapper;
     private final QuestionMapper questionMapper;
     private final QuestionBankQuestionMapper relationMapper;
+    private final UserMapper userMapper;
+    private final MembershipService membershipService;
 
     /**
      * 校验题库读取权限，公开官方题库允许匿名访问，个人题库仅所有者或管理员可读。
@@ -51,6 +55,7 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
         QuestionBank bank = getBank(bankId);
         if (SYSTEM.equals(bank.getOwnerType())) {
             if (PUBLIC.equals(bank.getVisibility()) && (READY.equals(bank.getStatus()) || isAdmin(user))) {
+                requireMemberBankAccess(bank, user);
                 return bank;
             }
             if (isAdmin(user)) {
@@ -98,7 +103,11 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
     public Question requireQuestionReadable(Long questionId, User user) {
         Question question = getQuestion(questionId);
         if (SYSTEM.equals(question.getOwnerType())) {
-            if (isAdmin(user) || hasReadyPublicBankOrLegacyOrphan(questionId)) {
+            if (isAdmin(user)) {
+                return question;
+            }
+            if (hasReadyPublicBankOrLegacyOrphan(questionId)) {
+                requireMemberQuestionAccess(question, questionId, user);
                 return question;
             }
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR);
@@ -209,7 +218,11 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
     public Question requireQuestionReadableForUpdate(Long questionId, User user) {
         Question question = getQuestionForUpdate(questionId);
         if (SYSTEM.equals(question.getOwnerType())) {
-            if (isAdmin(user) || hasReadyPublicBankOrLegacyOrphan(questionId)) {
+            if (isAdmin(user)) {
+                return question;
+            }
+            if (hasReadyPublicBankOrLegacyOrphan(questionId)) {
+                requireMemberQuestionAccess(question, questionId, user);
                 return question;
             }
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR);
@@ -269,11 +282,18 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
      */
     @Override
     public List<QuestionBank> listIndexableBanks(Long userId) {
+        User user = userId == null ? null : userMapper.selectById(userId);
+        boolean memberAccess = membershipService.hasMemberAccess(user);
         QueryWrapper<QuestionBank> query = new QueryWrapper<>();
-        query.eq("owner_type", SYSTEM).eq("visibility", PUBLIC).eq("status", READY);
-        if (userId != null) {
-            query.or().eq("owner_type", USER).eq("owner_id", userId).ne("status", DISABLED);
-        }
+        query.and(wrapper -> {
+            wrapper.eq("owner_type", SYSTEM).eq("visibility", PUBLIC).eq("status", READY);
+            if (!memberAccess) {
+                wrapper.eq("member_only", false);
+            }
+            if (userId != null) {
+                wrapper.or().eq("owner_type", USER).eq("owner_id", userId).ne("status", DISABLED);
+            }
+        });
         return questionBankMapper.selectList(query);
     }
 
@@ -295,6 +315,56 @@ public class QuestionPermissionServiceImpl implements QuestionPermissionService 
                 .eq("owner_type", SYSTEM)
                 .eq("visibility", PUBLIC)
                 .eq("status", READY)) > 0;
+    }
+
+    /**
+     * 判断官方题是否可经至少一个非会员公开 READY 题库读取，旧孤立官方题保持公开。
+     *
+     * @param questionId 官方题 ID
+     * @return 存在免费公开入口时返回 true
+     */
+    private boolean hasReadyPublicFreeBankOrLegacyOrphan(Long questionId) {
+        List<Long> bankIds = relationMapper.selectList(new QueryWrapper<QuestionBankQuestion>()
+                        .eq("question_id", questionId)).stream()
+                .map(QuestionBankQuestion::getQuestionBankId).toList();
+        if (bankIds.isEmpty()) {
+            return true;
+        }
+        return questionBankMapper.selectCount(new QueryWrapper<QuestionBank>()
+                .in("id", bankIds)
+                .eq("owner_type", SYSTEM)
+                .eq("visibility", PUBLIC)
+                .eq("status", READY)
+                .eq("member_only", false)) > 0;
+    }
+
+    /**
+     * 校验会员题库访问权益，管理员和有效会员放行。
+     *
+     * @param bank 官方题库
+     * @param user 当前用户
+     */
+    private void requireMemberBankAccess(QuestionBank bank, User user) {
+        if (Boolean.TRUE.equals(bank.getMemberOnly()) && !membershipService.hasMemberAccess(user)) {
+            throw new BusinessException(ErrorCode.MEMBERSHIP_REQUIRED);
+        }
+    }
+
+    /**
+     * 校验题目自身及题库关系的会员权益，避免直接题目 URL 绕过会员题库入口。
+     *
+     * @param question 官方题目
+     * @param questionId 题目 ID
+     * @param user 当前用户
+     */
+    private void requireMemberQuestionAccess(Question question, Long questionId, User user) {
+        if (membershipService.hasMemberAccess(user)) {
+            return;
+        }
+        if (Boolean.TRUE.equals(question.getMemberOnly())
+                || !hasReadyPublicFreeBankOrLegacyOrphan(questionId)) {
+            throw new BusinessException(ErrorCode.MEMBERSHIP_REQUIRED);
+        }
     }
 
     /**

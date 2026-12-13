@@ -26,6 +26,7 @@ public class PlatformProperties {
     private Import importTask = new Import();
     private Rag rag = new Rag();
     private Interview interview = new Interview();
+    private Membership membership = new Membership();
 
     /**
      * 跨域配置，定义允许访问的来源列表。
@@ -117,7 +118,7 @@ public class PlatformProperties {
     }
 
     /**
-     * AI 面试配置，包含每日配额、有界执行器、重连窗口、安全 URL 限制和数据保留期。
+     * AI 面试配置，包含有界执行器、重连窗口、安全 URL 限制和数据保留期。
      *
      * @author juntroy
      * 了解我：www.junnote.cn
@@ -125,7 +126,6 @@ public class PlatformProperties {
     @Getter
     @Setter
     public static class Interview {
-        private int maxDailyInterviews = 5;
         private boolean recoveryEnabled = true;
         private int threads = 2;
         private int queueCapacity = 20;
@@ -135,5 +135,24 @@ public class PlatformProperties {
         private Duration retention = Duration.ofDays(180);
         private String modelName = "qwen-plus";
         private String promptVersion = "interview-v1";
+    }
+
+    /**
+     * 会员配置，包含模拟支付开关、新注册赠送、月度套餐快照和不同角色的面试月额度。
+     *
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    @Getter
+    @Setter
+    public static class Membership {
+        private boolean mockPaymentEnabled = true;
+        private String planCode = "monthly";
+        private String planName = "面试会员";
+        private int priceFen = 1990;
+        private int durationDays = 30;
+        private int registrationGiftDays = 30;
+        private int freeMonthlyInterviews = 1;
+        private int memberMonthlyInterviews = 3;
     }
 }

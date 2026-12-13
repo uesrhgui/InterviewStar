@@ -246,6 +246,8 @@ class InterviewHistoryTest {
         jdbcTemplate.update("DELETE FROM interview_report");
         jdbcTemplate.update("DELETE FROM interview_session");
         jdbcTemplate.update("DELETE FROM user_weak_point");
+        jdbcTemplate.update("DELETE FROM membership_order");
+        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
     }
 }

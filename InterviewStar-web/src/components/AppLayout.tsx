@@ -24,7 +24,8 @@ export function AppLayout() {
           <NavLink to="/banks">官方题库</NavLink>
           <NavLink to="/my/banks">我的题库</NavLink>
           <NavLink to="/interviews/new">AI 面试</NavLink>
-          <NavLink to="/interviews">历史记录</NavLink>
+          <NavLink to="/interviews" end>历史记录</NavLink>
+          <NavLink to="/membership">会员中心</NavLink>
           <NavLink to="/profile">个人中心</NavLink>
           {user?.userRole === 'ADMIN' && (
             <>

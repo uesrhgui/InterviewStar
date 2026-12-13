@@ -19,6 +19,7 @@ export function BanksPage({ mine = false, admin = false }: BanksPageProps) {
   const [showCreate, setShowCreate] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [memberOnly, setMemberOnly] = useState(false)
   const canCreate = mine || user?.userRole === 'ADMIN'
 
   const load = useCallback(async () => {
@@ -41,10 +42,11 @@ export function BanksPage({ mine = false, admin = false }: BanksPageProps) {
 
   async function create() {
     if (!title.trim()) return
-    await createBank({ title, description }, !mine && admin)
+    await createBank({ title, description, memberOnly: !mine && admin ? memberOnly : undefined }, !mine && admin)
     setShowCreate(false)
     setTitle('')
     setDescription('')
+    setMemberOnly(false)
     await load()
   }
 
@@ -66,6 +68,12 @@ export function BanksPage({ mine = false, admin = false }: BanksPageProps) {
         <div className="panel form-grid">
           <label>题库名称<input value={title} onChange={(event) => setTitle(event.target.value)} /></label>
           <label>简介<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+          {!mine && admin && (
+            <label className="member-toggle">
+              <input type="checkbox" checked={memberOnly} onChange={(event) => setMemberOnly(event.target.checked)} />
+              设为会员专享题库
+            </label>
+          )}
           <button className="button primary" onClick={create}>保存</button>
         </div>
       )}
@@ -79,16 +87,21 @@ export function BanksPage({ mine = false, admin = false }: BanksPageProps) {
         <div className="card-grid">
           {banks.map((bank) => {
             const canEdit = mine || user?.userRole === 'ADMIN'
+            const locked = bank.accessible === false
             return (
-              <article className="bank-card" key={bank.id}>
-                <button className="card-title" onClick={() => navigate(`/banks/${bank.id}`)}>{bank.title}</button>
+              <article className={`bank-card ${locked ? 'member-locked' : ''}`} key={bank.id}>
+                <button className="card-title" onClick={() => navigate(locked ? '/membership' : `/banks/${bank.id}`)}>{bank.title}</button>
                 <p>{bank.description || '暂无简介'}</p>
                 <div className="tag-row">
                   <span className="tag">{bank.status}</span>
                   <span className="tag">{bank.visibility}</span>
+                  {bank.memberOnly && <span className="tag member-tag">会员专享</span>}
+                  {locked && <span className="tag member-lock-tag">待解锁</span>}
                 </div>
                 <div className="card-actions">
-                  <button className="button" onClick={() => navigate(`/banks/${bank.id}`)}>查看题目</button>
+                  <button className="button" onClick={() => navigate(locked ? '/membership' : `/banks/${bank.id}`)}>
+                    {locked ? '会员解锁' : '查看题目'}
+                  </button>
                   {canEdit && <button className="button" onClick={() => navigate(`/banks/${bank.id}`)}>编辑题库</button>}
                 </div>
               </article>

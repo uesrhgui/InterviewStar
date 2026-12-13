@@ -24,6 +24,7 @@ import com.interviewstar.platform.service.questions.QuestionContentHasher;
 import com.interviewstar.platform.service.questions.QuestionIndexOutboxService;
 import com.interviewstar.platform.service.questions.QuestionPermissionService;
 import com.interviewstar.platform.service.questions.QuestionService;
+import com.interviewstar.platform.service.membership.MembershipService;
 import com.interviewstar.platform.service.users.UserService;
 import com.interviewstar.platform.utils.SqlUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,6 +69,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     private final QuestionIndexOutboxService outboxService;
     private final ObjectMapper objectMapper;
     private final QuestionContentHasher contentHasher;
+    private final MembershipService membershipService;
 
     /**
      * 保留旧题目长度校验，并增加数据库必填内容、题型和难度约束。
@@ -128,6 +130,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         question.setSkillsJson(writeList(addRequest.getSkills()));
         question.setQuestionType(StringUtils.defaultIfBlank(addRequest.getQuestionType(), "BASIC"));
         question.setDifficulty(StringUtils.defaultIfBlank(addRequest.getDifficulty(), "MEDIUM"));
+        question.setMemberOnly(official && Boolean.TRUE.equals(addRequest.getMemberOnly()));
         question.setOwnerType(official ? SYSTEM : USER);
         question.setOwnerId(official ? null : bank == null ? user.getId() : bank.getOwnerId());
         question.setSourceType("ADMIN");
@@ -159,7 +162,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         Question question = permissionService.requireQuestionWritableForUpdate(updateRequest.getId(), user);
         return applyUpdate(question, updateRequest.getTitle(), updateRequest.getContent(), updateRequest.getTags(),
                 updateRequest.getSkills(), updateRequest.getAnswer(), updateRequest.getQuestionType(),
-                updateRequest.getDifficulty());
+                updateRequest.getDifficulty(), updateRequest.getMemberOnly());
     }
 
     /**
@@ -176,7 +179,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         Question question = permissionService.requireQuestionWritableForUpdate(editRequest.getId(), user);
         return applyUpdate(question, editRequest.getTitle(), editRequest.getContent(), editRequest.getTags(),
                 editRequest.getSkills(), editRequest.getAnswer(), editRequest.getQuestionType(),
-                editRequest.getDifficulty());
+                editRequest.getDifficulty(), editRequest.getMemberOnly());
     }
 
     /**
@@ -319,7 +322,9 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
             restrictVisibleOwnership(query, user, onlyMine);
             return this.page(new Page<>(effective.getCurrent(), effective.getPageSize()), query);
         }
+        boolean memberAccess = membershipService.hasMemberAccess(user);
         List<Long> bankIds = permissionService.listVisibleBanks(user, onlyMine).stream()
+                .filter(bank -> onlyMine || memberAccess || !Boolean.TRUE.equals(bank.getMemberOnly()))
                 .map(QuestionBank::getId).toList();
         if (bankIds.isEmpty()) {
             return new Page<>(effective.getCurrent(), effective.getPageSize(), 0);
@@ -369,7 +374,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     public QuestionVO getQuestionVO(Question question, HttpServletRequest request) {
         Long userId = question.getOwnerId() == null ? question.getCreatedBy() : question.getOwnerId();
         User user = userId == null ? null : userService.getById(userId);
-        return toVO(question, user);
+        return toVO(question, user, true);
     }
 
     /**
@@ -390,9 +395,14 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, User> users = userIds.isEmpty() ? Map.of() : userService.listByIds(userIds).stream()
                 .collect(Collectors.toMap(User::getId, value -> value));
+        User currentUser = userService.getLoginUserPermitNull(request);
+        boolean memberAccess = membershipService.hasMemberAccess(currentUser);
         result.setRecords(page.getRecords().stream().map(question -> {
             Long userId = question.getOwnerId() == null ? question.getCreatedBy() : question.getOwnerId();
-            return toVO(question, users.get(userId));
+            boolean accessible = !SYSTEM.equals(question.getOwnerType())
+                    || !Boolean.TRUE.equals(question.getMemberOnly())
+                    || memberAccess;
+            return toVO(question, userId == null ? null : users.get(userId), accessible);
         }).toList());
         return result;
     }
@@ -408,10 +418,11 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
      * @param answer 新答案
      * @param questionType 新题型
      * @param difficulty 新难度
+     * @param memberOnly 新会员专享标记
      * @return 更新成功返回 true
      */
     private boolean applyUpdate(Question question, String title, String content, List<String> tags,
-            List<String> skills, String answer, String questionType, String difficulty) {
+            List<String> skills, String answer, String questionType, String difficulty, Boolean memberOnly) {
         if (title != null) {
             question.setTitle(title);
         }
@@ -432,6 +443,11 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         }
         if (difficulty != null) {
             question.setDifficulty(difficulty);
+        }
+        if (memberOnly != null) {
+            boolean valid = SYSTEM.equals(question.getOwnerType()) || !Boolean.TRUE.equals(memberOnly);
+            ThrowUtils.throwIf(!valid, ErrorCode.PARAMS_ERROR, "个人题目不能设置为会员专享");
+            question.setMemberOnly(Boolean.TRUE.equals(memberOnly));
         }
         validQuestion(question, false);
         question.setContentHash(contentHasher.hash(question));
@@ -462,11 +478,17 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
      *
      * @param question 题目实体
      * @param user 关联用户
+     * @param accessible 当前用户是否可读取完整内容
      * @return 题目 VO
      */
-    private QuestionVO toVO(Question question, User user) {
+    private QuestionVO toVO(Question question, User user, boolean accessible) {
         QuestionVO view = QuestionVO.objToVo(question);
         view.setUser(userService.getUserVO(user));
+        view.setAccessible(accessible);
+        if (!accessible) {
+            view.setContent(null);
+            view.setAnswer(null);
+        }
         return view;
     }
 }

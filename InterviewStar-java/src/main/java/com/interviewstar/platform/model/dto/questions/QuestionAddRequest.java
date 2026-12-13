@@ -28,4 +28,6 @@ public class QuestionAddRequest implements Serializable {
     private String questionType;
 
     private String difficulty;
+
+    private Boolean memberOnly;
 }

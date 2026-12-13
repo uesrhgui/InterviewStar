@@ -30,4 +30,6 @@ public class QuestionEditRequest implements Serializable {
     private String questionType;
 
     private String difficulty;
+
+    private Boolean memberOnly;
 }

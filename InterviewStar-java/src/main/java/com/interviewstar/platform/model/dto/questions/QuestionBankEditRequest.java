@@ -25,4 +25,6 @@ public class QuestionBankEditRequest implements Serializable {
     private String visibility;
 
     private String status;
+
+    private Boolean memberOnly;
 }

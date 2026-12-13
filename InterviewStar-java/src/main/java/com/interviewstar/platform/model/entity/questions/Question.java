@@ -38,6 +38,8 @@ public class Question extends BaseEntity implements Serializable {
 
     private String difficulty;
 
+    private Boolean memberOnly;
+
     private String ownerType;
 
     private Long ownerId;

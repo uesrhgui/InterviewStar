@@ -68,6 +68,21 @@ describe('管理员用户管理', () => {
     expect(within(table).getByText('正常')).toBeInTheDocument()
   })
 
+  it('用户头像优先使用数据库 avatar_url', async () => {
+    const avatarUrl = 'https://cdn.example.com/avatar.png'
+    vi.mocked(listUsers).mockResolvedValue({
+      records: [{ ...user, userAvatar: avatarUrl }],
+      total: 1,
+      current: 1,
+      size: 10,
+    })
+    useAuthStore.setState({ token: 'token', user: { id: 1, userRole: 'ADMIN', userName: 'Admin' } })
+    renderAt('/admin/users')
+
+    const avatar = await screen.findByRole('img', { name: 'Managed User 的头像' })
+    expect(avatar).toHaveAttribute('src', avatarUrl)
+  })
+
   it('管理员可以新增用户并刷新列表', async () => {
     useAuthStore.setState({ token: 'token', user: { id: 1, userRole: 'ADMIN', userName: 'Admin' } })
     renderAt('/admin/users')

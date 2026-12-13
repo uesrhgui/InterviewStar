@@ -3,6 +3,23 @@ import { useNavigate } from 'react-router-dom'
 import { login, register } from '../../api/platformAuth'
 import { useAuthStore } from '../../auth/authStore'
 
+const BRAND_ICON_URL = 'https://bu.dusays.com/2026/07/23/6a6213354b44a.jpg'
+
+function BrandMark() {
+  const [failed, setFailed] = useState(false)
+
+  if (failed) return <div className="brand-mark" aria-label="InterviewStar 图标">星</div>
+  return (
+    <img
+      className="brand-mark"
+      src={BRAND_ICON_URL}
+      alt="InterviewStar 图标"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 export function LoginPage() {
   const [isRegister, setIsRegister] = useState(false)
   const [account, setAccount] = useState('')
@@ -37,7 +54,7 @@ export function LoginPage() {
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="brand-mark">星</div>
+        <BrandMark />
         <h1>登录 InterviewStar</h1>
         <p className="muted">题库练习、AI 模拟面试与复习闭环</p>
         <form onSubmit={submit} className="stack">

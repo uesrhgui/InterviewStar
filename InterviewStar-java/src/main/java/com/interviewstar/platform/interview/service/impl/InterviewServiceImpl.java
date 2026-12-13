@@ -20,8 +20,8 @@ import com.interviewstar.platform.mapper.interviews.InterviewSessionMapper;
 import com.interviewstar.platform.mapper.reports.InterviewReportMapper;
 import com.interviewstar.platform.model.entity.questions.QuestionBank;
 import com.interviewstar.platform.service.questions.QuestionPermissionService;
+import com.interviewstar.platform.service.membership.MembershipService;
 import java.time.LocalDateTime;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,9 +29,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 当次面试会话服务实现，使用 MySQL 统一保存事实并复用题库权限与安全输入边界。
+ * 当次面试会话服务实现，使用 MySQL 统一保存事实并通过短事务消费月度额度。
  *
  * @author juntroy
  * 了解我：www.junnote.cn
@@ -47,9 +48,11 @@ public class InterviewServiceImpl implements InterviewService {
     private final QuestionPermissionService permissionService;
     private final PlatformProperties properties;
     private final ObjectMapper objectMapper;
+    private final MembershipService membershipService;
+    private final TransactionTemplate transactionTemplate;
 
     /**
-     * 创建面试，输入解析与权限查询在锁外执行，计数和单条自动提交插入在单实例锁内完成。
+     * 创建面试，输入解析与权限查询在事务外执行，额度消费和会话插入在同一短事务内完成。
      *
      * @param userId 当前用户 ID
      * @param request 创建请求
@@ -63,16 +66,8 @@ public class InterviewServiceImpl implements InterviewService {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "JD 和简历不能为空");
         }
         List<Long> bankIds = validateBankIds(userId, request.getSelectedBankIds());
-        synchronized (this) {
-            LocalDate today = LocalDate.now();
-            Long count = sessionMapper.selectCount(new QueryWrapper<InterviewSession>()
-                    .eq("user_id", userId)
-                    .ge("created_at", today.atStartOfDay())
-                    .lt("created_at", today.plusDays(1).atStartOfDay()));
-            if (count >= properties.getInterview().getMaxDailyInterviews()) {
-                throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS_ERROR, "每日面试次数已达上限");
-            }
-
+        Long interviewId = transactionTemplate.execute(status -> {
+            membershipService.consumeInterviewQuota(userId);
             InterviewSession session = new InterviewSession();
             session.setUserId(userId);
             session.setJdText(jd);
@@ -86,7 +81,11 @@ public class InterviewServiceImpl implements InterviewService {
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, "面试创建失败");
             }
             return session.getId();
+        });
+        if (interviewId == null) {
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "面试创建失败");
         }
+        return interviewId;
     }
 
     /**

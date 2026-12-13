@@ -36,6 +36,10 @@ public class QuestionBankVO implements Serializable {
 
     private String status;
 
+    private Boolean memberOnly;
+
+    private Boolean accessible;
+
     private LocalDateTime createTime;
 
     private LocalDateTime updateTime;
@@ -63,6 +67,7 @@ public class QuestionBankVO implements Serializable {
         questionBank.setOwnerId(questionBankVO.getOwnerId());
         questionBank.setVisibility(questionBankVO.getVisibility());
         questionBank.setStatus(questionBankVO.getStatus());
+        questionBank.setMemberOnly(questionBankVO.getMemberOnly());
         return questionBank;
     }
 
@@ -86,6 +91,7 @@ public class QuestionBankVO implements Serializable {
         view.setOwnerId(questionBank.getOwnerId());
         view.setVisibility(questionBank.getVisibility());
         view.setStatus(questionBank.getStatus());
+        view.setMemberOnly(questionBank.getMemberOnly());
         view.setCreateTime(questionBank.getCreatedAt());
         view.setUpdateTime(questionBank.getUpdatedAt());
         return view;

@@ -21,4 +21,6 @@ public class QuestionBankAddRequest implements Serializable {
     private String picture;
 
     private String status;
+
+    private Boolean memberOnly;
 }

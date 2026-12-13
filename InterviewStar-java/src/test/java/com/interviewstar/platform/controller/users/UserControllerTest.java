@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,6 +111,8 @@ class UserControllerTest {
      */
     @BeforeEach
     void cleanUsers() {
+        jdbcTemplate.update("DELETE FROM membership_order");
+        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
     }
 
@@ -138,7 +141,19 @@ class UserControllerTest {
         assertThat(passwordHash).isNotEqualTo(PASSWORD).startsWith("$2");
         assertThat(new BCryptPasswordEncoder().matches(PASSWORD, passwordHash)).isTrue();
 
+        LocalDateTime giftExpireAt = jdbcTemplate.queryForObject(
+                "SELECT member_expire_at FROM users WHERE username = 'new_user'", LocalDateTime.class);
+        LocalDateTime lowerBound = LocalDateTime.now().plusDays(29);
+        LocalDateTime upperBound = LocalDateTime.now().plusDays(31);
+        assertThat(giftExpireAt).isNotNull().isBetween(lowerBound, upperBound);
+
         String token = login("new_user", PASSWORD);
+        mockMvc.perform(get("/api/v1/membership/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberActive").value(true))
+                .andExpect(jsonPath("$.data.unlimited").value(false))
+                .andExpect(jsonPath("$.data.monthlyInterviewLimit").value(3));
         assertThat(output).doesNotContain(PASSWORD).doesNotContain(token);
     }
 
@@ -288,6 +303,10 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.data").isNumber())
                 .andReturn();
         long userId = responseJson(addResult).path("data").asLong();
+        Integer giftedCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE id = ? AND member_expire_at IS NOT NULL",
+                Integer.class, userId);
+        assertThat(giftedCount).isZero();
 
         mockMvc.perform(post("/api/v1/user/login")
                         .contentType(MediaType.APPLICATION_JSON)

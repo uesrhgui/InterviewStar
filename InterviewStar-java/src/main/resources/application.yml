@@ -97,7 +97,6 @@ platform:
       cross-encoder-model: ${RAG_RERANKER_MODEL:gte-rerank-v2}
   interview:
     recovery-enabled: ${INTERVIEW_RECOVERY_ENABLED:true}
-    max-daily-interviews: ${INTERVIEW_MAX_DAILY:5}
     threads: ${INTERVIEW_THREADS:2}
     queue-capacity: ${INTERVIEW_QUEUE_CAPACITY:20}
     reconnect-timeout: ${INTERVIEW_RECONNECT_TIMEOUT:10m}
@@ -106,3 +105,12 @@ platform:
     retention: ${INTERVIEW_RETENTION:180d}
     model-name: ${LLM_MODEL:qwen-plus}
     prompt-version: ${INTERVIEW_PROMPT_VERSION:interview-v1}
+  membership:
+    mock-payment-enabled: ${MEMBERSHIP_MOCK_PAYMENT_ENABLED:true}
+    plan-code: ${MEMBERSHIP_PLAN_CODE:monthly}
+    plan-name: ${MEMBERSHIP_PLAN_NAME:面试会员}
+    price-fen: ${MEMBERSHIP_PRICE_FEN:1990}
+    duration-days: ${MEMBERSHIP_DURATION_DAYS:30}
+    registration-gift-days: ${MEMBERSHIP_REGISTRATION_GIFT_DAYS:30}
+    free-monthly-interviews: ${MEMBERSHIP_FREE_MONTHLY_INTERVIEWS:1}
+    member-monthly-interviews: ${MEMBERSHIP_MEMBER_MONTHLY_INTERVIEWS:3}

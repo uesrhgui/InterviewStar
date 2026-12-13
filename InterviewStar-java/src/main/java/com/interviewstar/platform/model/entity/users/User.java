@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.interviewstar.platform.common.persistence.BaseEntity;
 import java.io.Serializable;
+import java.time.LocalDateTime;
 import lombok.Data;
 
 /**
@@ -54,4 +55,6 @@ public class User extends BaseEntity implements Serializable {
     private String workExperience;
 
     private String expertiseDirection;
+
+    private LocalDateTime memberExpireAt;
 }

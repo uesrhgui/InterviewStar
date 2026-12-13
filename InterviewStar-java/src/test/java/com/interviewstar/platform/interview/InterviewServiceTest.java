@@ -30,7 +30,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * 面试会话 REST 集成测试，验证创建、当次查询、跨用户隐藏、题库范围和每日配额。
+ * 面试会话 REST 集成测试，验证创建、当次查询、跨用户隐藏、题库范围和月度配额。
  *
  * @author juntroy
  * 了解我：www.junnote.cn
@@ -157,26 +157,58 @@ class InterviewServiceTest {
     }
 
     /**
-     * 验证同一用户每日最多创建五场，第六场返回 429 且不写入新记录。
+     * 验证普通用户每月最多创建一场，第二场返回 429 且不写入新记录。
      */
     @Test
-    void dailyInterviewQuotaIsFive() throws Exception {
+    void regularUserMonthlyInterviewQuotaIsOne() throws Exception {
         long userId = insertUser("quota_user", "USER");
-        for (int i = 0; i < 5; i++) {
-            create(userId, "quota_user", "JD" + i, "Resume" + i, null).andExpect(status().isOk());
-        }
-        create(userId, "quota_user", "JD6", "Resume6", null).andExpect(status().isTooManyRequests());
+        create(userId, "quota_user", "JD1", "Resume1", null).andExpect(status().isOk());
+        create(userId, "quota_user", "JD2", "Resume2", null)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(42901));
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM interview_session WHERE user_id = ?", Integer.class, userId)).isEqualTo(5);
+                "SELECT COUNT(*) FROM interview_session WHERE user_id = ?", Integer.class, userId)).isEqualTo(1);
     }
 
     /**
-     * 验证十个同时创建请求也只能成功五场，代理提交时序不能突破配额。
+     * 验证有效会员每月最多创建三场，第四场返回 429。
+     *
+     * @throws Exception 请求执行失败时抛出
+     */
+    @Test
+    void memberMonthlyInterviewQuotaIsThree() throws Exception {
+        long userId = insertMemberUser("member_quota", "USER", 20);
+        for (int i = 0; i < 3; i++) {
+            create(userId, "member_quota", "JD" + i, "Resume" + i, null).andExpect(status().isOk());
+        }
+        create(userId, "member_quota", "JD4", "Resume4", null)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(42901));
+    }
+
+    /**
+     * 验证管理员不消费月度额度，可以连续创建超过会员上限的面试。
+     *
+     * @throws Exception 请求执行失败时抛出
+     */
+    @Test
+    void administratorHasUnlimitedMonthlyInterviews() throws Exception {
+        long adminId = insertUser("quota_admin", "ADMIN");
+        for (int i = 0; i < 5; i++) {
+            create(adminId, "quota_admin", "ADMIN-JD" + i, "ADMIN-Resume" + i, null)
+                    .andExpect(status().isOk());
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM interview_quota_usage WHERE user_id = ?", Integer.class, adminId)).isZero();
+    }
+
+    /**
+     * 验证十个同时创建请求对普通用户只能成功一场，事务与行锁不能突破月额度。
      *
      * @throws Exception 并发执行失败时抛出
      */
     @Test
-    void concurrentDailyQuotaCannotExceedFive() throws Exception {
+    void concurrentMonthlyQuotaCannotExceedLimit() throws Exception {
         long userId = insertUser("concurrent_quota", "USER");
         int attempts = 10;
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(attempts);
@@ -208,17 +240,40 @@ class InterviewServiceTest {
                     assertThat(exception.getCause()).isInstanceOf(com.interviewstar.platform.common.exception.BusinessException.class);
                     com.interviewstar.platform.common.exception.BusinessException business =
                             (com.interviewstar.platform.common.exception.BusinessException) exception.getCause();
-                    assertThat(business.getCode()).isEqualTo(42900);
+                    assertThat(business.getCode()).isEqualTo(42901);
                     rejected++;
                 }
             }
-            assertThat(success).isEqualTo(5);
-            assertThat(rejected).isEqualTo(5);
+            assertThat(success).isEqualTo(1);
+            assertThat(rejected).isEqualTo(9);
             assertThat(jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM interview_session WHERE user_id = ?", Integer.class, userId)).isEqualTo(5);
+                    "SELECT COUNT(*) FROM interview_session WHERE user_id = ?", Integer.class, userId)).isEqualTo(1);
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /**
+     * 验证用户删除已创建面试不会返还当月额度。
+     *
+     * @throws Exception 请求执行失败时抛出
+     */
+    @Test
+    void deletingInterviewDoesNotRestoreMonthlyQuota() throws Exception {
+        long userId = insertUser("delete_quota", "USER");
+        String response = create(userId, "delete_quota", "JD", "Resume", null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long interviewId = objectMapper.readTree(response).path("data").asLong();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/interviews/{id}", interviewId)
+                        .header("Authorization", bearer(userId, "delete_quota", "USER")))
+                .andExpect(status().isOk());
+        create(userId, "delete_quota", "JD2", "Resume2", null)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(42901));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT used_count FROM interview_quota_usage WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(1);
     }
 
     /**
@@ -298,6 +353,23 @@ class InterviewServiceTest {
     }
 
     /**
+     * 插入有效期指定天数的会员用户。
+     *
+     * @param account 账号
+     * @param role 角色
+     * @param days 会员有效天数
+     * @return 用户 ID
+     */
+    private long insertMemberUser(String account, String role, int days) {
+        jdbcTemplate.update("""
+                        INSERT INTO users(username, password_hash, role, status, member_expire_at)
+                        VALUES (?, 'hash', ?, 'ENABLED', DATE_ADD(NOW(), INTERVAL ? DAY))
+                        """,
+                account, role, days);
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM users", Long.class);
+    }
+
+    /**
      * 插入指定状态和归属的题库。
      *
      * @param title 标题
@@ -329,6 +401,8 @@ class InterviewServiceTest {
      * 按外键依赖顺序清理测试数据。
      */
     private void cleanDatabase() {
+        jdbcTemplate.update("DELETE FROM membership_order");
+        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM interview_question");
         jdbcTemplate.update("DELETE FROM interview_report");
         jdbcTemplate.update("DELETE FROM interview_session");

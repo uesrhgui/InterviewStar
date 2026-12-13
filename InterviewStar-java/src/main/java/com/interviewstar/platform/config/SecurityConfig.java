@@ -100,7 +100,8 @@ public class SecurityConfig {
                                 "/api/v1/questions/**",
                                 "/api/v1/imports/**",
                                 "/api/v1/interviews/**",
-                                "/api/v1/users/**")
+                                "/api/v1/users/**",
+                                "/api/v1/membership/**")
                         .authenticated()
                         .anyRequest()
                         .denyAll());

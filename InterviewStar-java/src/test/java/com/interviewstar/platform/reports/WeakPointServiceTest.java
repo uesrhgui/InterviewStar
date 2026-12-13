@@ -73,6 +73,8 @@ class WeakPointServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         jdbcTemplate.update("DELETE FROM user_weak_point");
+        jdbcTemplate.update("DELETE FROM membership_order");
+        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
         jdbcTemplate.update("INSERT INTO users(username,password_hash,role,status) "
                 + "VALUES ('weak_user','hash','USER','ENABLED')");

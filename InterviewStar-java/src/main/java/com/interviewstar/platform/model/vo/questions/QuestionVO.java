@@ -43,6 +43,10 @@ public class QuestionVO implements Serializable {
 
     private String difficulty;
 
+    private Boolean memberOnly;
+
+    private Boolean accessible;
+
     private String contentHash;
 
     private LocalDateTime createTime;
@@ -74,6 +78,7 @@ public class QuestionVO implements Serializable {
         question.setOwnerId(questionVO.getOwnerId());
         question.setQuestionType(questionVO.getQuestionType());
         question.setDifficulty(questionVO.getDifficulty());
+        question.setMemberOnly(questionVO.getMemberOnly());
         question.setTagsJson(writeList(questionVO.getTagList()));
         question.setSkillsJson(writeList(questionVO.getSkillList()));
         return question;
@@ -99,6 +104,7 @@ public class QuestionVO implements Serializable {
         view.setOwnerId(question.getOwnerId());
         view.setQuestionType(question.getQuestionType());
         view.setDifficulty(question.getDifficulty());
+        view.setMemberOnly(question.getMemberOnly());
         view.setContentHash(question.getContentHash());
         view.setCreateTime(question.getCreatedAt());
         view.setUpdateTime(question.getUpdatedAt());
