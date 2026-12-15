@@ -1,13 +1,30 @@
 server:
-  port: ${SERVER_PORT:9090}
+  port: ${SERVER_PORT:9100}
 
 spring:
   application:
-    name: interviewstar-server
+    name: interviewstar-core
   config:
     import:
       - optional:file:./.env[.properties]
       - optional:file:./InterviewStar-java/.env[.properties]
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: ${FEIGN_CONNECT_TIMEOUT_MS:2000}
+            read-timeout: ${FEIGN_READ_TIMEOUT_MS:5000}
+            logger-level: basic
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:INTERVIEWSTAR}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        fail-fast: ${NACOS_FAIL_FAST:false}
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
@@ -63,7 +80,7 @@ management:
       show-details: never
 
 platform:
-  service-name: interviewstar-server
+  service-name: interviewstar-core
   slow-request-threshold: 1s
   cors:
     allowed-origins:

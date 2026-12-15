@@ -9,6 +9,11 @@ spring:
       api-key: test-placeholder
   flyway:
     enabled: false
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+        register-enabled: false
 
 platform:
   cors:

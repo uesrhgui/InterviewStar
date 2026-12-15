@@ -18,7 +18,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "platform")
 public class PlatformProperties {
 
-    private String serviceName = "interviewstar-server";
+    private String serviceName = "interviewstar-core";
     private Duration slowRequestThreshold = Duration.ofSeconds(1);
     private Cors cors = new Cors();
     private Milvus milvus = new Milvus();

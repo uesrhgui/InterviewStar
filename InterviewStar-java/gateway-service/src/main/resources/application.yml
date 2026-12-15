@@ -1,0 +1,79 @@
+server:
+  port: ${GATEWAY_PORT:9090}
+  shutdown: graceful
+
+spring:
+  application:
+    name: interviewstar-gateway
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
+  main:
+    web-application-type: reactive
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:INTERVIEWSTAR}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowedOrigins:
+                  - "${CORS_ALLOWED_ORIGIN:http://localhost:5173}"
+                  - "${CORS_ALLOWED_ORIGIN_127:http://127.0.0.1:5173}"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders:
+                  - "*"
+                exposedHeaders:
+                  - X-Trace-Id
+                allowCredentials: true
+                maxAge: 3600
+          httpclient:
+            connect-timeout: 3000
+            response-timeout: 120s
+          routes:
+            - id: interviewstar-core-api
+              uri: "${CORE_SERVICE_URI:lb://interviewstar-core}"
+              predicates:
+                - Path=/api/v1/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+                - RequestSize=40MB
+            - id: interviewstar-core-websocket
+              uri: "${CORE_WEBSOCKET_URI:lb://interviewstar-core}"
+              predicates:
+                - Path=/ws/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+  endpoint:
+    health:
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  application:
+    name: interviewstar-gateway
+    description: InterviewStar 统一 API 网关
+    version: 0.1.0
