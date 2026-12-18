@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 public interface RagQuestionClient {
 
     /**
-     * 查询候选题目，不负责最终内容权限判定。
+     * 查询候选题目；过渡期由 rag-service 基于共享 MySQL 做防御性权限过滤，最终内容权限仍由调用方复核。
      *
      * @param request 召回请求
      * @return 候选题目列表

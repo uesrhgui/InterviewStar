@@ -6,33 +6,45 @@ InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返
 
 ## 微服务迁移阶段
 
-当前新增独立模块 `gateway-service/`，作为后续微服务统一入口：
+当前已拆出独立网关 `gateway-service/` 与独立检索引擎 `rag-service/`：
 
 | 组件 | 端口 | 说明 |
 |---|---:|---|
 | Gateway | `9090` | 统一 REST、WebSocket、CORS、traceId 和内部接口隔离 |
 | Core 过渡服务 | `9100` | 现有单体应用，通过 `make run-core` 启动 |
+| RAG Service | `9104` | 独立 outbox 消费、Milvus/BM25 索引、重建与内部召回 |
 
-Gateway 与 core 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由。
+Gateway、core 与 RAG Service 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由；RAG Service 注册为 `interviewstar-rag`，通过 `/internal/v1/rag/retrieval` 提供内部召回。
 
 内部契约模块位于 `contracts/`，包含公共 Feign 配置、traceId 传播、远端错误映射，以及 Identity、Content、Interview、RAG、Billing、Admin 六组 API 契约。
 
-启动顺序：
+现有业务链路启动顺序：
 
 ```bash
+make contracts-install
 make run-core
 make gateway-run
 ```
+
+独立 RAG Service 启动：
+
+```bash
+make rag-run
+```
+
+M2 阶段 core 仍保留本地 RAG 作为回滚路径，尚未把 `InterviewOrchestrator` 切换为 OpenFeign 调用。让 `rag-service` 独占 outbox 消费时，core 需通过 `RAG_OUTBOX_CRON=- make run-core` 关闭增量消费；需要同时关闭 core 启动重建时再设置 `RAG_AUTO_REBUILD=false`。两者不能同时作为增量 outbox 消费者，否则各自进程内 BM25 会出现不同步。
 
 验证：
 
 ```bash
 make contracts-test
 make gateway-test
+make rag-test
 curl http://localhost:9090/api/v1/system/ping
+curl http://localhost:9104/health
 ```
 
-详细说明见 [Gateway 说明](gateway-service/说明.md)。
+详细说明见 [Gateway 说明](gateway-service/说明.md) 和 [RAG Service 说明](rag-service/说明.md)。
 
 ## 代码与文档规范
 

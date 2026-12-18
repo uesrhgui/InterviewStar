@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:interviewstar-rag;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-test.sql
+  ai:
+    dashscope:
+      api-key: test-placeholder
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+        register-enabled: false
+        fail-fast: false
+
+platform:
+  rag:
+    auto-rebuild: false
+    worker-enabled: true
+    outbox-cron: "-"
