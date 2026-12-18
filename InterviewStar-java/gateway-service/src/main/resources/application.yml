@@ -46,8 +46,17 @@ spring:
             connect-timeout: 3000
             response-timeout: 120s
           routes:
+            - id: interviewstar-admin-api
+              uri: "${ADMIN_SERVICE_URI:lb://interviewstar-admin}"
+              order: -10
+              predicates:
+                - Path=/api/v1/admin/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+                - RequestSize=40MB
             - id: interviewstar-core-api
               uri: "${CORE_SERVICE_URI:lb://interviewstar-core}"
+              order: 0
               predicates:
                 - Path=/api/v1/**
               filters:
@@ -55,6 +64,7 @@ spring:
                 - RequestSize=40MB
             - id: interviewstar-core-websocket
               uri: "${CORE_WEBSOCKET_URI:lb://interviewstar-core}"
+              order: 0
               predicates:
                 - Path=/ws/**
               filters:

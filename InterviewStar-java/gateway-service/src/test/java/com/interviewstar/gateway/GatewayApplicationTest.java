@@ -1,5 +1,6 @@
 package com.interviewstar.gateway;
 
+import java.util.List;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -7,6 +8,8 @@ import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWeb
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.gateway.config.GlobalCorsProperties;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.gateway.route.RouteDefinition;
+import org.springframework.cloud.gateway.route.RouteDefinitionLocator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -30,6 +33,9 @@ class GatewayApplicationTest {
 
     @Autowired
     private GlobalCorsProperties globalCorsProperties;
+
+    @Autowired
+    private List<RouteDefinitionLocator> routeDefinitionLocators;
 
     @LocalServerPort
     private int port;
@@ -84,5 +90,32 @@ class GatewayApplicationTest {
                 .expectHeader().valueEquals(
                         HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN,
                         "http://localhost:5173");
+    }
+
+    /**
+     * 验证管理员接口优先路由到 Admin Service，其余 API 继续路由到 core。
+     */
+    @Test
+    void adminRouteTargetsAdminServiceBeforeCore() {
+        List<RouteDefinition> definitions = routeDefinitionLocators.stream()
+                .flatMap(locator -> locator.getRouteDefinitions().collectList().block().stream())
+                .toList();
+        RouteDefinition admin = definitions.stream()
+                .filter(route -> "interviewstar-admin-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+        RouteDefinition core = definitions.stream()
+                .filter(route -> "interviewstar-core-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        Assertions.assertThat(admin.getUri().toString()).isEqualTo("lb://interviewstar-admin");
+        Assertions.assertThat(admin.getOrder()).isEqualTo(-10);
+        Assertions.assertThat(admin.getPredicates()).anySatisfy(predicate -> {
+            Assertions.assertThat(predicate.getName()).isEqualTo("Path");
+            Assertions.assertThat(predicate.getArgs()).containsValue("/api/v1/admin/**");
+        });
+        Assertions.assertThat(core.getUri().toString()).isEqualTo("lb://interviewstar-core");
+        Assertions.assertThat(core.getOrder()).isZero();
     }
 }
