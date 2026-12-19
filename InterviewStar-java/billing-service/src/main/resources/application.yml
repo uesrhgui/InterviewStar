@@ -1,0 +1,71 @@
+server:
+  port: ${BILLING_SERVER_PORT:9105}
+  shutdown: graceful
+
+spring:
+  application:
+    name: interviewstar-billing
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:./InterviewStar-java/.env[.properties]
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:INTERVIEWSTAR}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        fail-fast: ${NACOS_FAIL_FAST:false}
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/interviewstar?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 5s
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+platform:
+  service-name: interviewstar-billing
+  slow-request-threshold: 1s
+  cors:
+    allowed-origins:
+      - ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+      - ${CORS_ALLOWED_ORIGIN_127:http://127.0.0.1:5173}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:86400000}
+  membership:
+    mock-payment-enabled: ${MEMBERSHIP_MOCK_PAYMENT_ENABLED:true}
+    plan-code: ${MEMBERSHIP_PLAN_CODE:monthly}
+    plan-name: ${MEMBERSHIP_PLAN_NAME:面试会员}
+    price-fen: ${MEMBERSHIP_PRICE_FEN:1990}
+    duration-days: ${MEMBERSHIP_DURATION_DAYS:30}
+    free-monthly-interviews: ${MEMBERSHIP_FREE_MONTHLY_INTERVIEWS:1}
+    member-monthly-interviews: ${MEMBERSHIP_MEMBER_MONTHLY_INTERVIEWS:3}

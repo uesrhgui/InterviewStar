@@ -68,6 +68,21 @@ spring:
                 - Path=/ws/interview
               filters:
                 - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+            - id: interviewstar-billing-orders
+              uri: "${BILLING_SERVICE_URI:lb://interviewstar-billing}"
+              order: -20
+              predicates:
+                - Path=/api/v1/membership/orders
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+                - RequestSize=40MB
+            - id: interviewstar-billing-mock-pay
+              uri: "${BILLING_SERVICE_URI:lb://interviewstar-billing}"
+              order: -20
+              predicates:
+                - Path=/api/v1/membership/orders/*/mock-pay
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
             - id: interviewstar-admin-api
               uri: "${ADMIN_SERVICE_URI:lb://interviewstar-admin}"
               order: -10
