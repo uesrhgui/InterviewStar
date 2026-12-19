@@ -1,4 +1,4 @@
-.PHONY: run run-core gateway-run admin-run rag-run test gateway-test admin-test rag-test contracts-test contracts-install build gateway-build admin-build rag-build admin-package rag-package package infra-up infra-down infra-status clean
+.PHONY: run run-core gateway-run admin-run rag-run interview-run test gateway-test admin-test rag-test interview-test contracts-test contracts-install build gateway-build admin-build rag-build interview-build admin-package rag-package interview-package package infra-up infra-down infra-status clean
 
 # Run the application from this directory so spring-dotenv can load .env.
 run:
@@ -20,6 +20,9 @@ admin-run: contracts-install
 rag-run: contracts-install
 	mvn -f rag-service/pom.xml spring-boot:run
 
+interview-run: contracts-install
+	mvn -f interview-service/pom.xml spring-boot:run
+
 test:
 	mvn test
 
@@ -31,6 +34,9 @@ admin-test: contracts-install
 
 rag-test: contracts-install
 	mvn -f rag-service/pom.xml test
+
+interview-test: contracts-install
+	mvn -f interview-service/pom.xml test
 
 contracts-test:
 	mvn -f contracts/pom.xml test
@@ -47,11 +53,17 @@ admin-build: contracts-install
 rag-build: contracts-install
 	mvn -f rag-service/pom.xml compile
 
+interview-build: contracts-install
+	mvn -f interview-service/pom.xml compile
+
 admin-package: contracts-install
 	mvn -f admin-service/pom.xml package -DskipTests
 
 rag-package: contracts-install
 	mvn -f rag-service/pom.xml package -DskipTests
+
+interview-package: contracts-install
+	mvn -f interview-service/pom.xml package -DskipTests
 
 package:
 	mvn package -DskipTests

@@ -46,6 +46,28 @@ spring:
             connect-timeout: 3000
             response-timeout: 120s
           routes:
+            - id: interviewstar-interview-api
+              uri: "${INTERVIEW_SERVICE_URI:lb://interviewstar-interview}"
+              order: -20
+              predicates:
+                - Path=/api/v1/interviews/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+                - RequestSize=40MB
+            - id: interviewstar-interview-weak-points
+              uri: "${INTERVIEW_SERVICE_URI:lb://interviewstar-interview}"
+              order: -20
+              predicates:
+                - Path=/api/v1/users/me/weak-points
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+            - id: interviewstar-interview-websocket
+              uri: "${INTERVIEW_WEBSOCKET_URI:lb://interviewstar-interview}"
+              order: -20
+              predicates:
+                - Path=/ws/interview
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
             - id: interviewstar-admin-api
               uri: "${ADMIN_SERVICE_URI:lb://interviewstar-admin}"
               order: -10

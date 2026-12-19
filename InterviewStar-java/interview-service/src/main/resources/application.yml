@@ -1,0 +1,95 @@
+server:
+  port: ${INTERVIEW_SERVER_PORT:9103}
+  shutdown: graceful
+
+spring:
+  application:
+    name: interviewstar-interview
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:./InterviewStar-java/.env[.properties]
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: ${FEIGN_CONNECT_TIMEOUT_MS:2000}
+            read-timeout: ${FEIGN_READ_TIMEOUT_MS:5000}
+            logger-level: basic
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:INTERVIEWSTAR}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        fail-fast: ${NACOS_FAIL_FAST:false}
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/interviewstar?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 5s
+  ai:
+    retry:
+      max-attempts: 2
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY}
+      read-timeout: ${DASHSCOPE_READ_TIMEOUT:120}
+      chat:
+        options:
+          model: ${LLM_MODEL:qwen-plus}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+platform:
+  service-name: interviewstar-interview
+  slow-request-threshold: 1s
+  cors:
+    allowed-origins:
+      - ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+      - ${CORS_ALLOWED_ORIGIN_127:http://127.0.0.1:5173}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:86400000}
+  interview:
+    recovery-enabled: ${INTERVIEW_RECOVERY_ENABLED:true}
+    retention-enabled: ${INTERVIEW_RETENTION_ENABLED:true}
+    retention-cron: ${INTERVIEW_RETENTION_CRON:0 30 3 * * *}
+    websocket-container-enabled: ${INTERVIEW_WEBSOCKET_CONTAINER_ENABLED:true}
+    threads: ${INTERVIEW_THREADS:2}
+    queue-capacity: ${INTERVIEW_QUEUE_CAPACITY:20}
+    reconnect-timeout: ${INTERVIEW_RECONNECT_TIMEOUT:10m}
+    max-redirects: ${INTERVIEW_MAX_REDIRECTS:3}
+    max-response-bytes: ${INTERVIEW_MAX_RESPONSE_BYTES:1048576}
+    retention: ${INTERVIEW_RETENTION:180d}
+    model-name: ${LLM_MODEL:qwen-plus}
+    prompt-version: ${INTERVIEW_PROMPT_VERSION:interview-v1}
+  membership:
+    free-monthly-interviews: ${MEMBERSHIP_FREE_MONTHLY_INTERVIEWS:1}
+    member-monthly-interviews: ${MEMBERSHIP_MEMBER_MONTHLY_INTERVIEWS:3}

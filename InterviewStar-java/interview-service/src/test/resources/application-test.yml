@@ -1,0 +1,40 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:interviewstar-interview;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+    hikari:
+      maximum-pool-size: 20
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-test.sql
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+        register-enabled: false
+        fail-fast: false
+  ai:
+    dashscope:
+      api-key: test-key
+      read-timeout: 5
+      chat:
+        options:
+          model: qwen-plus
+
+platform:
+  jwt:
+    secret: test-only-secret-with-at-least-32-characters
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+  interview:
+    recovery-enabled: false
+    retention-enabled: false
+    websocket-container-enabled: false
+  membership:
+    free-monthly-interviews: 1
+    member-monthly-interviews: 3

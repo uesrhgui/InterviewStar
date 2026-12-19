@@ -118,4 +118,52 @@ class GatewayApplicationTest {
         Assertions.assertThat(core.getUri().toString()).isEqualTo("lb://interviewstar-core");
         Assertions.assertThat(core.getOrder()).isZero();
     }
+
+    /**
+     * 验证面试、薄弱点和 WebSocket 路由优先命中 Interview Service，避免被 core 通配路由抢先。
+     */
+    @Test
+    void interviewRoutesTargetInterviewServiceBeforeCore() {
+        List<RouteDefinition> definitions = routeDefinitionLocators.stream()
+                .flatMap(locator -> locator.getRouteDefinitions().collectList().block().stream())
+                .toList();
+        RouteDefinition core = definitions.stream()
+                .filter(route -> "interviewstar-core-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+        RouteDefinition coreWebsocket = definitions.stream()
+                .filter(route -> "interviewstar-core-websocket".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertRouteContainsPath(definitions, "interviewstar-interview-api", "/api/v1/interviews/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-interview-weak-points",
+                "/api/v1/users/me/weak-points", -20);
+        assertRouteContainsPath(definitions, "interviewstar-interview-websocket", "/ws/interview", -20);
+        Assertions.assertThat(core.getUri().toString()).isEqualTo("lb://interviewstar-core");
+        Assertions.assertThat(core.getOrder()).isZero();
+        Assertions.assertThat(coreWebsocket.getUri().toString()).isEqualTo("lb://interviewstar-core");
+        Assertions.assertThat(coreWebsocket.getOrder()).isZero();
+    }
+
+    /**
+     * 断言路由指向 Interview Service 并包含指定路径和优先级。
+     *
+     * @param definitions 全部路由定义
+     * @param routeId 路由 ID
+     * @param path 需要断言的 Path 模式
+     * @param order 期望优先级
+     */
+    private void assertRouteContainsPath(List<RouteDefinition> definitions, String routeId, String path, int order) {
+        RouteDefinition route = definitions.stream()
+                .filter(candidate -> routeId.equals(candidate.getId()))
+                .findFirst()
+                .orElseThrow();
+        Assertions.assertThat(route.getUri().toString()).isEqualTo("lb://interviewstar-interview");
+        Assertions.assertThat(route.getOrder()).isEqualTo(order);
+        Assertions.assertThat(route.getPredicates()).anySatisfy(predicate -> {
+            Assertions.assertThat(predicate.getName()).isEqualTo("Path");
+            Assertions.assertThat(predicate.getArgs()).containsValue(path);
+        });
+    }
 }

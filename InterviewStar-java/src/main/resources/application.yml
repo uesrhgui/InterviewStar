@@ -113,7 +113,9 @@ platform:
       type: ${RAG_RERANKER_TYPE:cross-encoder}
       cross-encoder-model: ${RAG_RERANKER_MODEL:gte-rerank-v2}
   interview:
-    recovery-enabled: ${INTERVIEW_RECOVERY_ENABLED:true}
+    recovery-enabled: ${CORE_INTERVIEW_RECOVERY_ENABLED:false}
+    retention-enabled: ${CORE_INTERVIEW_RETENTION_ENABLED:false}
+    retention-cron: ${INTERVIEW_RETENTION_CRON:0 30 3 * * *}
     threads: ${INTERVIEW_THREADS:2}
     queue-capacity: ${INTERVIEW_QUEUE_CAPACITY:20}
     reconnect-timeout: ${INTERVIEW_RECONNECT_TIMEOUT:10m}

@@ -1,21 +1,22 @@
 # InterviewStar 后端服务
 
-InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付；Phase 16 增加管理员系统总览与数据库操作日志。
+InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付；Phase 16 增加管理员系统总览与数据库操作日志。M4 将面试、WebSocket、报告与薄弱点链路拆入独立 `interview-service`，并沿用既有 RAG 与面试摘要契约。
 
 完整的当前后端接口清单、请求字段、认证方式、错误码和未实现范围见 [InterviewStar 后端接口文档](../docs/接口文档/后端接口文档.md)。
 
 ## 微服务迁移阶段
 
-当前已拆出独立网关 `gateway-service/`、管理后台服务 `admin-service/` 与检索引擎 `rag-service/`：
+当前已拆出独立网关 `gateway-service/`、管理后台服务 `admin-service/`、检索引擎 `rag-service/` 与面试服务 `interview-service/`：
 
 | 组件 | 端口 | 说明 |
 |---|---:|---|
 | Gateway | `9090` | 统一 REST、WebSocket、CORS、traceId 和内部接口隔离 |
 | Core 过渡服务 | `9100` | 现有单体应用，通过 `make run-core` 启动 |
+| Interview Service | `9103` | 面试 REST、WebSocket、报告、历史导出、薄弱点与额度消费 |
 | Admin Service | `9106` | 系统总览聚合、管理员操作日志查询与内部审计事件接入 |
 | RAG Service | `9104` | 独立 outbox 消费、Milvus/BM25 索引、重建与内部召回 |
 
-Gateway、core、Admin Service 与 RAG Service 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由；Admin Service 注册为 `interviewstar-admin`，接管 `/api/v1/admin/**`；RAG Service 注册为 `interviewstar-rag`，通过 `/internal/v1/rag/retrieval` 提供内部召回。
+Gateway、core、Admin Service、RAG Service 与 Interview Service 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由；Interview Service 注册为 `interviewstar-interview`，接管 `/api/v1/interviews/**`、`/api/v1/users/me/weak-points` 与 `/ws/interview`；Admin Service 注册为 `interviewstar-admin`，接管 `/api/v1/admin/**`；RAG Service 注册为 `interviewstar-rag`，通过 `/internal/v1/rag/retrieval` 提供内部召回。
 
 内部契约模块位于 `contracts/`，包含公共 Feign 配置、traceId 传播、远端错误映射，以及 Identity、Content、Interview、RAG、Billing、Admin 六组 API 契约。
 
@@ -24,19 +25,17 @@ Gateway、core、Admin Service 与 RAG Service 统一使用 Spring Boot `3.5.16`
 ```bash
 make contracts-install
 make run-core
+make interview-run
+make rag-run
 make admin-run
 make gateway-run
 ```
 
-Gateway 将 `/api/v1/admin/**` 路由到 `lb://interviewstar-admin`，其余 `/api/v1/**` 仍路由到 `lb://interviewstar-core`。Admin Service 与 core 共用 `JWT_SECRET` 和 Redis 注销黑名单，只允许数据库角色为 `ADMIN` 的已登录用户访问；core 中原管理接口暂时保留作为回滚路径。
+Gateway 将面试、薄弱点与 WebSocket 路由到 `lb://interviewstar-interview`，将 `/api/v1/admin/**` 路由到 `lb://interviewstar-admin`，其余路径继续到 `lb://interviewstar-core`。Admin Service 与 Interview Service 均与 core 共用 `JWT_SECRET` 和 Redis 注销黑名单；core 中原管理接口和面试接口暂时保留作为回滚路径。
 
-独立 RAG Service 启动：
+Interview Service 已通过既有 `RagQuestionClient` 调用 `interviewstar-rag`，再只读共享 MySQL 做最终题目权限复核；core 本地 RAG 只保留作回滚。让 `rag-service` 独占 outbox 消费时，core 需通过 `RAG_OUTBOX_CRON=- make run-core` 关闭增量消费；需要同时关闭 core 启动重建时再设置 `RAG_AUTO_REBUILD=false`。两者不能同时作为增量 outbox 消费者，否则各自进程内 BM25 会出现不同步。
 
-```bash
-make rag-run
-```
-
-M2 阶段 core 仍保留本地 RAG 作为回滚路径，尚未把 `InterviewOrchestrator` 切换为 OpenFeign 调用。让 `rag-service` 独占 outbox 消费时，core 需通过 `RAG_OUTBOX_CRON=- make run-core` 关闭增量消费；需要同时关闭 core 启动重建时再设置 `RAG_AUTO_REBUILD=false`。两者不能同时作为增量 outbox 消费者，否则各自进程内 BM25 会出现不同步。
+core 默认通过 `CORE_INTERVIEW_RECOVERY_ENABLED=false` 和 `CORE_INTERVIEW_RETENTION_ENABLED=false` 关闭面试启动恢复与保留清理，避免与 Interview Service 同时运行时互相中断会话或重复清理。回滚到 core 时，应先停止 Interview Service，再显式开启两个 `CORE_INTERVIEW_*` 开关并把 Gateway Interview 路由改回 `lb://interviewstar-core`。
 
 验证：
 
@@ -45,12 +44,14 @@ make contracts-test
 make gateway-test
 make admin-test
 make rag-test
+make interview-test
 curl http://localhost:9090/api/v1/system/ping
+curl http://localhost:9103/health
 curl http://localhost:9106/health
 curl http://localhost:9104/health
 ```
 
-详细说明见 [Gateway 说明](gateway-service/说明.md)、[Admin Service 说明](admin-service/说明.md) 和 [RAG Service 说明](rag-service/说明.md)。
+详细说明见 [Gateway 说明](gateway-service/说明.md)、[Admin Service 说明](admin-service/说明.md)、[RAG Service 说明](rag-service/说明.md) 和 [Interview Service 说明](interview-service/说明.md)。
 
 ## 代码与文档规范
 
@@ -209,6 +210,8 @@ List<RetrievedQuestion> retrieve(Long userId, List<Long> bankIds, String query, 
 
 ## AI 面试后端
 
+M4 起面试接口默认由独立 `interviewstar-interview` 提供，端口 `9103`，路径和 WebSocket 协议与 core 保持一致；core 中同路径实现保留为回滚路径，两者不能同时承载面试运行态。
+
 Phase 7 提供四个 REST 入口：创建面试、查询当次会话、查询当次题目快照、签发 WebSocket 票据。创建请求沿用 `jd/resume`，并可指定 `selectedBankIds`；Phase 15 起按自然月限额，普通用户每月 1 场、有效会员每月 3 场，管理员不限。所有会话和题目仅所有者可读，响应不包含原始 JD、简历或作答前的参考答案快照。
 
 面试复用 InterviewAgent 的 JDAnalyzer、ResumeMatcher、QuestionPlanner、Interviewer 和 StateGraph 主体。题目在实际展示前写入 `interview_question`，包含题目、参考答案、来源、题型和难度快照；题库后续编辑不会改变历史快照。动态难度保持 8/5/2 阶段上限、每阶段 medium 重置和连续两题调档。评分失败重试一次后保存 `FAILED` 与空分数，不提供默认 50 分。
@@ -256,14 +259,23 @@ V3 新增 `admin_operation_log` 表，SQL 位于 `src/main/resources/db/migratio
 
 ## 启动应用
 
-根据 `.env.example` 配置所需环境变量，包括 `JWT_SECRET`，然后执行：
+完整微服务迁移链路启动：
 
 ```bash
-make run
+cd InterviewStar-java
+make contracts-install
+make run-core
+make interview-run
+make rag-run
+make admin-run
+make gateway-run
 ```
 
-健康检查地址：
+各服务通过 `.env` 或 `interview-service/.env.example` 等独立模板配置环境变量；`JWT_SECRET`、MySQL、Redis、DashScope 和 Nacos 地址需保持一致。健康检查地址：
 
 ```text
 GET http://localhost:9090/health
+GET http://localhost:9103/health
+GET http://localhost:9104/health
+GET http://localhost:9106/health
 ```

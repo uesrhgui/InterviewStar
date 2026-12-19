@@ -127,6 +127,7 @@ public class PlatformProperties {
     @Setter
     public static class Interview {
         private boolean recoveryEnabled = true;
+        private boolean retentionEnabled = true;
         private int threads = 2;
         private int queueCapacity = 20;
         private Duration reconnectTimeout = Duration.ofMinutes(10);
