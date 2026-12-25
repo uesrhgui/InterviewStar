@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:interviewstar-identity;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+    hikari:
+      maximum-pool-size: 20
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-test.sql
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+        register-enabled: false
+        fail-fast: false
+
+platform:
+  jwt:
+    secret: test-only-secret-with-at-least-32-characters
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+  membership:
+    mock-payment-enabled: true
+    plan-code: monthly
+    plan-name: 面试会员
+    price-fen: 1990
+    duration-days: 30
+    registration-gift-days: 30
+    free-monthly-interviews: 1
+    member-monthly-interviews: 3

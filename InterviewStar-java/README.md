@@ -1,22 +1,24 @@
 # InterviewStar 后端服务
 
-InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付；Phase 16 增加管理员系统总览与数据库操作日志。M4 将面试、WebSocket、报告与薄弱点链路拆入独立 `interview-service`，并沿用既有 RAG 与面试摘要契约。
+InterviewStar 后端统一使用 JDK 21。Phase 1 提供应用骨架、统一返回与异常规范、链路追踪、请求与审计 AOP、健康检查和本地基础设施配置；Phase 2 增加 Flyway 与 MyBatis-Plus 持久化能力；Phase 3 增加注册、登录、当前用户查询、BCrypt 密码存储、JWT 认证、账户状态检查和角色授权；Phase 4 增加官方与个人题库、题目、多对多关系、所有权校验、事务内索引 outbox、AI 只读查询门面，以及经用户批准迁移的 Sentinel 与 CounterManager；Phase 5 增加 PDF、DOCX、Markdown、TXT 文件上传，复用 InterviewAgent 的文档加载与 AI 题目解析实现，并增加严格 JSON 校验、MySQL 导入任务、幂等、配额、安全存储和事务内题目与 outbox 落库；Phase 6 增加 Milvus/BM25 索引同步、异步全量重建、RRF 双路融合、Rerank 和 MySQL 权限复核；Phase 7 增加 JD/简历分析、StateGraph 面试编排、MySQL 题目快照、动态难度、真实评分、条件追问、一次性 WebSocket 票据和同进程断线重连；Phase 15 增加会员内容授权、月度面试额度、会员中心与可关闭的模拟支付；Phase 16 增加管理员系统总览与数据库操作日志。M4 将面试、WebSocket、报告与薄弱点链路拆入独立 `interview-service`，并沿用既有 RAG 与面试摘要契约；M5 将会员订单创建与模拟支付拆入独立 `billing-service`，实现既有 `BillingOrderClient` 内部订单查询契约；M6 正在将认证、用户管理与会员状态接口拆入独立 `identity-service`，主模块已落地，额度预占/确认/释放与会员续期内部契约待单独批准。
 
 完整的当前后端接口清单、请求字段、认证方式、错误码和未实现范围见 [InterviewStar 后端接口文档](../docs/接口文档/后端接口文档.md)。
 
 ## 微服务迁移阶段
 
-当前已拆出独立网关 `gateway-service/`、管理后台服务 `admin-service/`、检索引擎 `rag-service/` 与面试服务 `interview-service/`：
+当前已拆出独立网关 `gateway-service/`、管理后台服务 `admin-service/`、检索引擎 `rag-service/`、面试服务 `interview-service/`、会员账务服务 `billing-service/` 与身份服务 `identity-service/`（M6 主模块已拆出，额度/续期契约待批准）：
 
 | 组件 | 端口 | 说明 |
 |---|---:|---|
 | Gateway | `9090` | 统一 REST、WebSocket、CORS、traceId 和内部接口隔离 |
 | Core 过渡服务 | `9100` | 现有单体应用，通过 `make run-core` 启动 |
+| Identity Service | `9101` | 注册登录、JWT、用户管理、资料/改密/签到、会员状态与内部访问上下文 |
 | Interview Service | `9103` | 面试 REST、WebSocket、报告、历史导出、薄弱点与额度消费 |
+| Billing Service | `9105` | 会员订单、模拟支付、幂等续期与内部订单查询；过渡期直写 `users.member_expire_at`，M6 迁移 Identity |
 | Admin Service | `9106` | 系统总览聚合、管理员操作日志查询与内部审计事件接入 |
 | RAG Service | `9104` | 独立 outbox 消费、Milvus/BM25 索引、重建与内部召回 |
 
-Gateway、core、Admin Service、RAG Service 与 Interview Service 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由；Interview Service 注册为 `interviewstar-interview`，接管 `/api/v1/interviews/**`、`/api/v1/users/me/weak-points` 与 `/ws/interview`；Admin Service 注册为 `interviewstar-admin`，接管 `/api/v1/admin/**`；RAG Service 注册为 `interviewstar-rag`，通过 `/internal/v1/rag/retrieval` 提供内部召回。
+Gateway、core、Admin Service、RAG Service、Interview Service、Billing Service 与 Identity Service 统一使用 Spring Boot `3.5.16`、Spring Cloud `2025.0.3`、Spring Cloud Alibaba `2025.0.0.0` 和 Nacos Client `3.1.1`。core 注册为 `interviewstar-core`，Gateway 通过 `lb://interviewstar-core` 使用 Nacos 和 LoadBalancer 路由；Identity Service 注册为 `interviewstar-identity`，接管 `/api/v1/user/**`、`/api/v1/membership/me` 并实现既有内部访问上下文契约；Interview Service 注册为 `interviewstar-interview`，接管 `/api/v1/interviews/**`、`/api/v1/users/me/weak-points` 与 `/ws/interview`；Billing Service 注册为 `interviewstar-billing`，接管 `/api/v1/membership/orders` 与 `/api/v1/membership/orders/*/mock-pay`，并通过既有 `BillingOrderClient` 提供内部订单查询；Admin Service 注册为 `interviewstar-admin`，接管 `/api/v1/admin/**`；RAG Service 注册为 `interviewstar-rag`，通过 `/internal/v1/rag/retrieval` 提供内部召回。
 
 内部契约模块位于 `contracts/`，包含公共 Feign 配置、traceId 传播、远端错误映射，以及 Identity、Content、Interview、RAG、Billing、Admin 六组 API 契约。
 
@@ -25,17 +27,23 @@ Gateway、core、Admin Service、RAG Service 与 Interview Service 统一使用 
 ```bash
 make contracts-install
 make run-core
+make identity-run
 make interview-run
 make rag-run
 make admin-run
+make billing-run
 make gateway-run
 ```
 
-Gateway 将面试、薄弱点与 WebSocket 路由到 `lb://interviewstar-interview`，将 `/api/v1/admin/**` 路由到 `lb://interviewstar-admin`，其余路径继续到 `lb://interviewstar-core`。Admin Service 与 Interview Service 均与 core 共用 `JWT_SECRET` 和 Redis 注销黑名单；core 中原管理接口和面试接口暂时保留作为回滚路径。
+Gateway 将面试、薄弱点与 WebSocket 路由到 `lb://interviewstar-interview`，将会员订单和模拟支付路由到 `lb://interviewstar-billing`，将用户认证/管理接口和会员状态路由到 `lb://interviewstar-identity`，将 `/api/v1/admin/**` 路由到 `lb://interviewstar-admin`，其余路径继续到 `lb://interviewstar-core`。Identity Service、Admin Service、Interview Service 与 Billing Service 均与 core 共用 `JWT_SECRET` 和 Redis 注销黑名单；core 中原用户接口、管理接口、面试接口和会员状态/订单接口暂时保留作为回滚路径。
 
 Interview Service 已通过既有 `RagQuestionClient` 调用 `interviewstar-rag`，再只读共享 MySQL 做最终题目权限复核；core 本地 RAG 只保留作回滚。让 `rag-service` 独占 outbox 消费时，core 需通过 `RAG_OUTBOX_CRON=- make run-core` 关闭增量消费；需要同时关闭 core 启动重建时再设置 `RAG_AUTO_REBUILD=false`。两者不能同时作为增量 outbox 消费者，否则各自进程内 BM25 会出现不同步。
 
 core 默认通过 `CORE_INTERVIEW_RECOVERY_ENABLED=false` 和 `CORE_INTERVIEW_RETENTION_ENABLED=false` 关闭面试启动恢复与保留清理，避免与 Interview Service 同时运行时互相中断会话或重复清理。回滚到 core 时，应先停止 Interview Service，再显式开启两个 `CORE_INTERVIEW_*` 开关并把 Gateway Interview 路由改回 `lb://interviewstar-core`。
+
+Billing 回滚时，先停止 Billing Service，再把 Gateway 的两条会员订单/模拟支付路由改回 `lb://interviewstar-core`；不要同时让 Billing 与 core 承接订单写流量。Billing 在 M5 过渡期直写 `users.member_expire_at` 并只读 `users`、`interview_quota_usage`，M6 Identity Service 拆出后应改为支付成功事件或内部契约。
+
+Identity 回滚时，先停止 Identity Service，再把 Gateway 的 `/api/v1/user/**` 与 `/api/v1/membership/me` 路由改回 `lb://interviewstar-core`。M6 当前仍在过渡期：Billing 仍写 `users.member_expire_at`、Interview 仍写 `interview_quota_usage`，待额度预占/确认/释放与会员续期内部契约获批后再切换写权。
 
 验证：
 
@@ -45,13 +53,17 @@ make gateway-test
 make admin-test
 make rag-test
 make interview-test
+make billing-test
+make identity-test
 curl http://localhost:9090/api/v1/system/ping
+curl http://localhost:9101/health
 curl http://localhost:9103/health
+curl http://localhost:9105/health
 curl http://localhost:9106/health
 curl http://localhost:9104/health
 ```
 
-详细说明见 [Gateway 说明](gateway-service/说明.md)、[Admin Service 说明](admin-service/说明.md)、[RAG Service 说明](rag-service/说明.md) 和 [Interview Service 说明](interview-service/说明.md)。
+详细说明见 [Gateway 说明](gateway-service/说明.md)、[Admin Service 说明](admin-service/说明.md)、[RAG Service 说明](rag-service/说明.md)、[Interview Service 说明](interview-service/说明.md)、[Billing Service 说明](billing-service/说明.md) 和 [Identity Service 说明](identity-service/说明.md)。
 
 ## 代码与文档规范
 
@@ -132,6 +144,8 @@ docker compose up -d
 注册成功只返回新用户 ID，不自动签发令牌。登录返回 `token`、`tokenType`、`expiresIn` 及其他 `LoginUserVO` 字段。后续请求通过 `Authorization: Bearer <token>` 携带令牌。
 
 管理员创建的账号保留旧系统默认密码 `12345678`，数据库只保存 BCrypt 哈希。注销时，系统把令牌 SHA-256 哈希保存到 Redis，直到令牌自然过期；每个新 JWT 都包含唯一 `jti`。经用户确认，旧 `unionId/mpOpenId` 查询条件已删除，因为当前 `users` 表不包含这些字段。
+
+M6 起 `/api/v1/user/**` 经 Gateway 路由到独立 `interviewstar-identity`，上述路径、字段和权限规则保持不变；core 中同路径实现保留为回滚。
 
 必须通过 `JWT_SECRET` 配置至少 32 字节的独立密钥，服务端不提供共享开发默认密钥。被封禁、禁用或删除的账号不能继续使用此前签发的令牌。`/api/v1/user/**` 默认要求认证，表中标记的管理员路径要求 `ADMIN`，其他未公开端点默认拒绝。认证与授权失败统一返回包含 `traceId` 的 JSON 401/403 响应。
 
@@ -237,6 +251,8 @@ Phase 14 增加本人历史记录：`GET /api/v1/interviews` 支持岗位、状�
 | GET | `/me` | 查询会员状态、到期时间和本月面试额度 |
 | POST | `/orders` | 创建待支付会员订单 |
 | POST | `/orders/{orderNo}/mock-pay` | 模拟支付并开通/顺延会员 |
+
+M5 起 `/orders` 与 `/orders/{orderNo}/mock-pay` 默认由独立 `interviewstar-billing` 提供，端口 `9105`；M6 起 `GET /me` 默认由独立 `interviewstar-identity` 提供，端口 `9101`。core 中订单与会员状态接口保留为回滚路径，正常运行时不能与独立服务同时承接对应写流量。
 
 默认套餐为 30 天、19.90 元；自助注册赠送 30 天会员体验，管理员后台创建用户不赠送。普通用户每月 1 次 AI 面试，有效会员每月 3 次，管理员不限。官方题库和官方题目可标记为 `memberOnly`，个人资源不能设为会员专享。非会员访问锁定内容返回 `40301`，面试额度耗尽返回 `42901`。
 

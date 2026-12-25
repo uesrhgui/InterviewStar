@@ -149,10 +149,10 @@ class GatewayApplicationTest {
     }
 
     /**
-     * 验证会员订单与模拟支付路由指向 Billing Service，且会员状态查询继续由 core 承接。
+     * 验证会员订单与模拟支付路由指向 Billing Service，且不包含会员状态查询路径。
      */
     @Test
-    void billingRoutesTargetBillingServiceAndKeepMembershipMeOnCore() {
+    void billingRoutesTargetBillingServiceAndExcludeMembershipMe() {
         List<RouteDefinition> definitions = routeDefinitionLocators.stream()
                 .flatMap(locator -> locator.getRouteDefinitions().collectList().block().stream())
                 .toList();
@@ -179,6 +179,41 @@ class GatewayApplicationTest {
                 "/api/v1/membership/orders",
                 "/api/v1/membership/orders/*/mock-pay");
         Assertions.assertThat(billingPaths).doesNotContain("/api/v1/membership/me");
+    }
+
+    /**
+     * 验证用户与会员状态接口优先路由到 Identity Service，且不抢占会员订单路由。
+     */
+    @Test
+    void identityRoutesTargetIdentityServiceBeforeCore() {
+        List<RouteDefinition> definitions = routeDefinitionLocators.stream()
+                .flatMap(locator -> locator.getRouteDefinitions().collectList().block().stream())
+                .toList();
+        RouteDefinition core = definitions.stream()
+                .filter(route -> "interviewstar-core-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertRouteContainsPath(definitions, "interviewstar-identity-users",
+                "lb://interviewstar-identity", "/api/v1/user/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-identity-membership",
+                "lb://interviewstar-identity", "/api/v1/membership/me", -20);
+        Assertions.assertThat(core.getUri().toString()).isEqualTo("lb://interviewstar-core");
+        Assertions.assertThat(core.getOrder()).isZero();
+
+        List<String> identityPaths = definitions.stream()
+                .filter(route -> route.getId().startsWith("interviewstar-identity-"))
+                .flatMap(route -> route.getPredicates().stream()
+                        .filter(predicate -> "Path".equals(predicate.getName()))
+                        .flatMap(predicate -> predicate.getArgs().values().stream()))
+                .distinct()
+                .toList();
+        Assertions.assertThat(identityPaths).containsExactlyInAnyOrder(
+                "/api/v1/user/**",
+                "/api/v1/membership/me");
+        Assertions.assertThat(identityPaths).doesNotContain(
+                "/api/v1/membership/orders",
+                "/api/v1/membership/orders/*/mock-pay");
     }
 
     /**

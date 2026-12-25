@@ -68,6 +68,21 @@ spring:
                 - Path=/ws/interview
               filters:
                 - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+            - id: interviewstar-identity-users
+              uri: "${IDENTITY_SERVICE_URI:lb://interviewstar-identity}"
+              order: -20
+              predicates:
+                - Path=/api/v1/user/**
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
+                - RequestSize=40MB
+            - id: interviewstar-identity-membership
+              uri: "${IDENTITY_SERVICE_URI:lb://interviewstar-identity}"
+              order: -20
+              predicates:
+                - Path=/api/v1/membership/me
+              filters:
+                - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials X-Trace-Id, RETAIN_FIRST
             - id: interviewstar-billing-orders
               uri: "${BILLING_SERVICE_URI:lb://interviewstar-billing}"
               order: -20
