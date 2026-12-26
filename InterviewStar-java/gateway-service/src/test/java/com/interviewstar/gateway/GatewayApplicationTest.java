@@ -217,6 +217,41 @@ class GatewayApplicationTest {
     }
 
     /**
+     * 验证题库、题目、导入和官方题库加题路由优先命中 Content Service，高于 Admin 和 core。
+     */
+    @Test
+    void contentRoutesTargetContentServiceBeforeAdminAndCore() {
+        List<RouteDefinition> definitions = routeDefinitionLocators.stream()
+                .flatMap(locator -> locator.getRouteDefinitions().collectList().block().stream())
+                .toList();
+        RouteDefinition admin = definitions.stream()
+                .filter(route -> "interviewstar-admin-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+        RouteDefinition core = definitions.stream()
+                .filter(route -> "interviewstar-core-api".equals(route.getId()))
+                .findFirst()
+                .orElseThrow();
+
+        assertRouteContainsPath(definitions, "interviewstar-content-rest",
+                "lb://interviewstar-content", "/api/v1/question-banks/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-rest",
+                "lb://interviewstar-content", "/api/v1/questions/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-rest",
+                "lb://interviewstar-content", "/api/v1/imports/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-legacy",
+                "lb://interviewstar-content", "/api/v1/questionBank/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-legacy",
+                "lb://interviewstar-content", "/api/v1/question/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-legacy",
+                "lb://interviewstar-content", "/api/v1/questionBankQuestion/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-admin-banks",
+                "lb://interviewstar-content", "/api/v1/admin/question-banks/**", -20);
+        Assertions.assertThat(admin.getOrder()).isEqualTo(-10);
+        Assertions.assertThat(core.getOrder()).isZero();
+    }
+
+    /**
      * 断言路由指向指定服务并包含指定路径和优先级。
      *
      * @param definitions 全部路由定义

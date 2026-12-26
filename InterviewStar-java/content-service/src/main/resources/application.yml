@@ -1,0 +1,91 @@
+server:
+  port: ${CONTENT_SERVER_PORT:9102}
+  shutdown: graceful
+
+spring:
+  application:
+    name: interviewstar-content
+  config:
+    import:
+      - optional:file:./.env[.properties]
+      - optional:file:../.env[.properties]
+      - optional:file:./InterviewStar-java/.env[.properties]
+  servlet:
+    multipart:
+      max-file-size: 40MB
+      max-request-size: 40MB
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: ${FEIGN_CONNECT_TIMEOUT_MS:2000}
+            read-timeout: ${FEIGN_READ_TIMEOUT_MS:5000}
+            logger-level: basic
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:INTERVIEWSTAR}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        fail-fast: ${NACOS_FAIL_FAST:false}
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/interviewstar?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DB:0}
+      timeout: 5s
+  ai:
+    retry:
+      max-attempts: 2
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:}
+      read-timeout: ${DASHSCOPE_READ_TIMEOUT:120}
+      chat:
+        options:
+          model: ${LLM_MODEL:qwen-plus}
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+platform:
+  service-name: interviewstar-content
+  slow-request-threshold: 1s
+  cors:
+    allowed-origins:
+      - ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+      - ${CORS_ALLOWED_ORIGIN_127:http://127.0.0.1:5173}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:86400000}
+  import-task:
+    storage-dir: ${IMPORT_STORAGE_DIR:./data/uploads}
+    max-file-size: ${IMPORT_MAX_FILE_SIZE:33554432}
+    max-pdf-pages: ${IMPORT_MAX_PDF_PAGES:200}
+    max-daily-imports: ${IMPORT_MAX_DAILY_IMPORTS:10}
+    threads: ${IMPORT_THREADS:2}
+    queue-capacity: ${IMPORT_QUEUE_CAPACITY:20}
+    retention: ${IMPORT_RETENTION:180d}

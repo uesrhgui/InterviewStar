@@ -1,4 +1,4 @@
-.PHONY: run run-core gateway-run admin-run rag-run interview-run billing-run identity-run test gateway-test admin-test rag-test interview-test billing-test identity-test contracts-test contracts-install build gateway-build admin-build rag-build interview-build billing-build identity-build admin-package rag-package interview-package billing-package identity-package package infra-up infra-down infra-status clean
+.PHONY: run run-core gateway-run admin-run rag-run interview-run billing-run identity-run content-run test gateway-test admin-test rag-test interview-test billing-test identity-test content-test contracts-test contracts-install build gateway-build admin-build rag-build interview-build billing-build identity-build content-build admin-package rag-package interview-package billing-package identity-package content-package package infra-up infra-down infra-status clean
 
 # Run the application from this directory so spring-dotenv can load .env.
 run:
@@ -29,6 +29,9 @@ billing-run: contracts-install
 identity-run: contracts-install
 	mvn -f identity-service/pom.xml spring-boot:run
 
+content-run: contracts-install
+	mvn -f content-service/pom.xml spring-boot:run
+
 test:
 	mvn test
 
@@ -49,6 +52,9 @@ billing-test: contracts-install
 
 identity-test: contracts-install
 	mvn -f identity-service/pom.xml test
+
+content-test: contracts-install
+	mvn -f content-service/pom.xml test
 
 contracts-test:
 	mvn -f contracts/pom.xml test
@@ -74,6 +80,9 @@ billing-build: contracts-install
 identity-build: contracts-install
 	mvn -f identity-service/pom.xml compile
 
+content-build: contracts-install
+	mvn -f content-service/pom.xml compile
+
 admin-package: contracts-install
 	mvn -f admin-service/pom.xml package -DskipTests
 
@@ -88,6 +97,9 @@ billing-package: contracts-install
 
 identity-package: contracts-install
 	mvn -f identity-service/pom.xml package -DskipTests
+
+content-package: contracts-install
+	mvn -f content-service/pom.xml package -DskipTests
 
 package:
 	mvn package -DskipTests
