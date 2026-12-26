@@ -62,6 +62,8 @@ management:
 
 platform:
   service-name: interviewstar-rag
+  internal:
+    token: ${INTERNAL_SERVICE_TOKEN:}
   slow-request-threshold: 1s
   milvus:
     host: ${MILVUS_HOST:localhost}

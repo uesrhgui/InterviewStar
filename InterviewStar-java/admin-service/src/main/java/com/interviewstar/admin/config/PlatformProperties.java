@@ -23,6 +23,7 @@ public class PlatformProperties {
     private Cors cors = new Cors();
     private Jwt jwt = new Jwt();
     private Membership membership = new Membership();
+    private Admin admin = new Admin();
 
     /**
      * 跨域配置，定义允许访问的来源列表。
@@ -66,5 +67,17 @@ public class PlatformProperties {
         private int registrationGiftDays = 30;
         private int freeMonthlyInterviews = 1;
         private int memberMonthlyInterviews = 3;
+    }
+
+    /**
+     * 管理总览配置，支持短期缓存减少频繁聚合查询压力。
+     *
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    @Getter
+    @Setter
+    public static class Admin {
+        private Duration overviewCacheTtl = Duration.ofSeconds(30);
     }
 }

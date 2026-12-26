@@ -60,6 +60,8 @@ management:
 
 platform:
   service-name: interviewstar-billing
+  internal:
+    token: ${INTERNAL_SERVICE_TOKEN:}
   slow-request-threshold: 1s
   cors:
     allowed-origins:

@@ -18,15 +18,16 @@ import org.springframework.core.env.Environment;
 public class InterviewStarFeignConfiguration {
 
     /**
-     * 创建追踪头传播拦截器。
+     * 创建追踪头与服务级内部凭据传播拦截器。
      *
      * @param environment Spring 环境
      * @return Feign 请求拦截器
      */
     @Bean
     public RequestInterceptor interviewStarFeignTraceRequestInterceptor(Environment environment) {
-        return new FeignTraceRequestInterceptor(
-                environment.getProperty("spring.application.name", "unknown-service"));
+        String callerService = environment.getProperty("spring.application.name", "unknown-service");
+        String internalToken = environment.getProperty("platform.internal.token", "");
+        return new FeignTraceRequestInterceptor(callerService, internalToken);
     }
 
     /**

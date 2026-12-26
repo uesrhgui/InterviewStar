@@ -18,6 +18,8 @@ spring:
 platform:
   jwt:
     secret: test-only-secret-with-at-least-32-characters
+  admin:
+    overview-cache-ttl: 0s
   cors:
     allowed-origins:
       - http://localhost:5173

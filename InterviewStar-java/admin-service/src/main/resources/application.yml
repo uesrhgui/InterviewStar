@@ -53,6 +53,10 @@ management:
 
 platform:
   service-name: interviewstar-admin
+  internal:
+    token: ${INTERNAL_SERVICE_TOKEN:}
+  admin:
+    overview-cache-ttl: ${ADMIN_OVERVIEW_CACHE_TTL:30s}
   slow-request-threshold: 1s
   cors:
     allowed-origins:

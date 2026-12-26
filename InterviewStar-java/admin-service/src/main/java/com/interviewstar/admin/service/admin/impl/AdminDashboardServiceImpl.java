@@ -20,6 +20,7 @@ import com.interviewstar.admin.model.entity.users.User;
 import com.interviewstar.admin.model.vo.admin.AdminDashboardVO;
 import com.interviewstar.admin.service.admin.AdminDashboardService;
 import com.interviewstar.admin.service.admin.AdminOperationLogService;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -54,15 +55,44 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     private final QuestionImportTaskMapper questionImportTaskMapper;
     private final AdminOperationLogService operationLogService;
     private final PlatformProperties properties;
+    private final Object cacheLock = new Object();
+    private volatile CachedOverview cachedOverview;
 
     /**
-     * 聚合用户、内容、面试、会员、导入和审计指标并返回总览。
+     * 聚合用户、内容、面试、会员、导入和审计指标并返回总览；配置 TTL 时命中进程内短期缓存。
      *
      * @return 系统总览
      */
     @Override
     @Transactional(readOnly = true)
     public AdminDashboardVO getOverview() {
+        Duration ttl = properties.getAdmin().getOverviewCacheTtl();
+        if (ttl == null || ttl.isZero() || ttl.isNegative()) {
+            return computeOverview();
+        }
+        long nowNanos = System.nanoTime();
+        CachedOverview snapshot = cachedOverview;
+        if (snapshot != null && nowNanos < snapshot.expiresAtNanos()) {
+            return snapshot.value();
+        }
+        synchronized (cacheLock) {
+            nowNanos = System.nanoTime();
+            snapshot = cachedOverview;
+            if (snapshot != null && nowNanos < snapshot.expiresAtNanos()) {
+                return snapshot.value();
+            }
+            AdminDashboardVO fresh = computeOverview();
+            cachedOverview = new CachedOverview(fresh, System.nanoTime() + ttl.toNanos());
+            return fresh;
+        }
+    }
+
+    /**
+     * 实时查询共享 MySQL 聚合全部总览指标。
+     *
+     * @return 系统总览
+     */
+    private AdminDashboardVO computeOverview() {
         LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         LocalDate today = now.toLocalDate();
         LocalDateTime todayStart = today.atStartOfDay();
@@ -250,5 +280,16 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         platform.setRegistrationGiftDays(membership.getRegistrationGiftDays());
         platform.setMockPaymentEnabled(membership.isMockPaymentEnabled());
         return platform;
+    }
+
+    /**
+     * 总览缓存快照。
+     *
+     * @param value 总览结果
+     * @param expiresAtNanos 过期纳秒时间戳
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    private record CachedOverview(AdminDashboardVO value, long expiresAtNanos) {
     }
 }

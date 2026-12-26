@@ -34,5 +34,28 @@ class FeignTraceRequestInterceptorTest {
                 .containsExactly("trace-12345678");
         assertThat(template.headers().get(InternalHeaders.CALLER_SERVICE))
                 .containsExactly("interviewstar-gateway");
+        assertThat(template.headers()).doesNotContainKey(InternalHeaders.INTERNAL_TOKEN);
+    }
+
+    /**
+     * 验证配置内部凭据后会写入 X-Internal-Token 请求头。
+     */
+    @Test
+    void propagatesInternalTokenWhenConfigured() {
+        MDC.put("traceId", "trace-87654321");
+        FeignTraceRequestInterceptor interceptor =
+                new FeignTraceRequestInterceptor("interviewstar-billing", "internal-secret-token");
+        RequestTemplate template = new RequestTemplate();
+
+        try {
+            interceptor.apply(template);
+        } finally {
+            MDC.clear();
+        }
+
+        assertThat(template.headers().get(InternalHeaders.INTERNAL_TOKEN))
+                .containsExactly("internal-secret-token");
+        assertThat(template.headers().get(InternalHeaders.CALLER_SERVICE))
+                .containsExactly("interviewstar-billing");
     }
 }

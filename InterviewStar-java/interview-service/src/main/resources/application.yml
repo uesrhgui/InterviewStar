@@ -69,6 +69,8 @@ management:
 
 platform:
   service-name: interviewstar-interview
+  internal:
+    token: ${INTERNAL_4SERVICE_TOKEN:}
   slow-request-threshold: 1s
   cors:
     allowed-origins:
