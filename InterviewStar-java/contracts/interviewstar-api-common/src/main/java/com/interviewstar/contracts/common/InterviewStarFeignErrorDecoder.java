@@ -68,6 +68,7 @@ public class InterviewStarFeignErrorDecoder implements ErrorDecoder {
             case 401 -> 40100;
             case 403 -> 40300;
             case 404 -> 40400;
+            case 409 -> 40900;
             case 429 -> 42900;
             default -> 50300;
         };

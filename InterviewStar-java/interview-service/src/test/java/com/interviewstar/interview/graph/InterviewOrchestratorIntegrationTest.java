@@ -395,7 +395,6 @@ class InterviewOrchestratorIntegrationTest {
      * 清理当前测试使用的全部表。
      */
     private void cleanDatabase() {
-        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM user_weak_point");
         jdbcTemplate.update("DELETE FROM interview_question");
         jdbcTemplate.update("DELETE FROM interview_report");

@@ -39,7 +39,9 @@ class SchemaMigrationTest {
             "user_weak_point",
             "membership_order",
             "interview_quota_usage",
-            "admin_operation_log"
+            "admin_operation_log",
+            "membership_renewal_log",
+            "interview_quota_reservation"
     );
 
     @Container
@@ -69,7 +71,7 @@ class SchemaMigrationTest {
             for (String table : EXPECTED_TABLES) {
                 assertTrue(tableExists(connection, table), "Missing table: " + table);
             }
-            assertEquals(3, countRows(connection, "flyway_schema_history"));
+            assertEquals(4, countRows(connection, "flyway_schema_history"));
             assertEquals(1, countIndex(connection, "question_import_task",
                     "uk_import_task_user_idempotency"));
             assertEquals(1, countIndex(connection, "question_bank_question",
@@ -80,6 +82,10 @@ class SchemaMigrationTest {
                     "uk_membership_order_no"));
             assertEquals(1, countIndex(connection, "admin_operation_log",
                     "idx_admin_operation_created"));
+            assertEquals(1, countIndex(connection, "membership_renewal_log",
+                    "uk_membership_renewal_idempotency"));
+            assertEquals(1, countIndex(connection, "interview_quota_reservation",
+                    "uk_interview_quota_reservation_key"));
         }
     }
 
@@ -119,6 +125,20 @@ class SchemaMigrationTest {
                         (order_no, user_id, plan_code, plan_name, amount_fen, duration_days)
                     VALUES
                         ('invalid-order', 1, 'monthly', '月度会员', -1, 30)
+                    """));
+
+            assertThrows(SQLException.class, () -> statement.executeUpdate("""
+                    INSERT INTO membership_renewal_log
+                        (idempotency_key, user_id, source, duration_days, new_expire_at)
+                    VALUES
+                        ('invalid-renewal', 1, 'MOCK', 0, CURRENT_TIMESTAMP(3))
+                    """));
+
+            assertThrows(SQLException.class, () -> statement.executeUpdate("""
+                    INSERT INTO interview_quota_reservation
+                        (reservation_key, user_id, usage_month, status, counted)
+                    VALUES
+                        ('invalid-reservation', 1, '2026-12-01', 'UNKNOWN', 1)
                     """));
         }
     }

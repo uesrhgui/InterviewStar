@@ -60,7 +60,11 @@ public class SecurityConfig {
                                 "/actuator/health",
                                 "/api/v1/user/register",
                                 "/api/v1/user/login",
-                                "/internal/v1/identity/users/*/access-context")
+                                "/internal/v1/identity/users/*/access-context",
+                                "/internal/v1/identity/users/*/membership/renewals",
+                                "/internal/v1/identity/users/*/interview-quota/reservations",
+                                "/internal/v1/identity/interview-quota/reservations/*/confirm",
+                                "/internal/v1/identity/interview-quota/reservations/*/release")
                         .permitAll()
                         .requestMatchers(
                                 "/api/v1/user/add",

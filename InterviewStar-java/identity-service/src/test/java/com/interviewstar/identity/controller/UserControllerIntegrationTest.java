@@ -100,6 +100,8 @@ class UserControllerIntegrationTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         reset(stringRedisTemplate, adminAuditClient);
+        jdbcTemplate.update("DELETE FROM interview_quota_reservation");
+        jdbcTemplate.update("DELETE FROM membership_renewal_log");
         jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
         valueOperations = mock(ValueOperations.class);

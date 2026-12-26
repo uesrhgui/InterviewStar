@@ -1,3 +1,5 @@
+DROP TABLE IF EXISTS interview_quota_reservation;
+DROP TABLE IF EXISTS membership_renewal_log;
 DROP TABLE IF EXISTS interview_quota_usage;
 DROP TABLE IF EXISTS users;
 
@@ -30,4 +32,30 @@ CREATE TABLE interview_quota_usage (
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     UNIQUE (user_id, usage_month)
+);
+
+CREATE TABLE membership_renewal_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    idempotency_key VARCHAR(128) NOT NULL,
+    user_id BIGINT NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    duration_days INT NOT NULL,
+    previous_expire_at TIMESTAMP(3) NULL,
+    new_expire_at TIMESTAMP(3) NOT NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE (idempotency_key),
+    FOREIGN KEY (user_id) REFERENCES users (id)
+);
+
+CREATE TABLE interview_quota_reservation (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    reservation_key VARCHAR(128) NOT NULL,
+    user_id BIGINT NOT NULL,
+    usage_month DATE NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    counted TINYINT NOT NULL DEFAULT 1,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE (reservation_key),
+    FOREIGN KEY (user_id) REFERENCES users (id)
 );

@@ -1,5 +1,4 @@
 DROP TABLE IF EXISTS membership_order;
-DROP TABLE IF EXISTS interview_quota_usage;
 DROP TABLE IF EXISTS users;
 
 CREATE TABLE users (
@@ -38,14 +37,4 @@ CREATE TABLE membership_order (
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     deleted TINYINT NOT NULL DEFAULT 0,
     UNIQUE (order_no)
-);
-
-CREATE TABLE interview_quota_usage (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
-    usage_month DATE NOT NULL,
-    used_count INT NOT NULL DEFAULT 0,
-    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    UNIQUE (user_id, usage_month)
 );

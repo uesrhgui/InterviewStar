@@ -49,4 +49,33 @@ class InterviewStarFeignErrorDecoderTest {
         assertThat(remote.getMessage()).isEqualTo("会员内容未解锁");
         assertThat(remote.getTraceId()).isEqualTo("remote-trace-1");
     }
+
+    /**
+     * 验证 409 响应在缺少业务码体时会映射为默认幂等冲突码 40900。
+     */
+    @Test
+    void decodesConflictStatusToDefaultIdempotencyCode() {
+        Request request = Request.create(
+                Request.HttpMethod.POST,
+                "http://interviewstar-identity/internal/v1/identity/users/1/membership/renewals",
+                Map.of(),
+                null,
+                StandardCharsets.UTF_8,
+                null);
+        Response response = Response.builder()
+                .status(409)
+                .reason("Conflict")
+                .request(request)
+                .headers(Map.of())
+                .build();
+        InterviewStarFeignErrorDecoder decoder =
+                new InterviewStarFeignErrorDecoder(new ObjectMapper());
+
+        Exception exception = decoder.decode("IdentityAccessClient#renewMembership", response);
+
+        assertThat(exception).isInstanceOf(RemoteServiceException.class);
+        RemoteServiceException remote = (RemoteServiceException) exception;
+        assertThat(remote.getHttpStatus()).isEqualTo(409);
+        assertThat(remote.getCode()).isEqualTo(40900);
+    }
 }

@@ -1,5 +1,6 @@
 package com.interviewstar.interview;
 
+import com.interviewstar.contracts.identity.IdentityAccessClient;
 import com.interviewstar.contracts.rag.RagQuestionClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,7 +15,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 了解我：www.junnote.cn
  */
 @EnableScheduling
-@EnableFeignClients(clients = RagQuestionClient.class)
+@EnableFeignClients(clients = {RagQuestionClient.class, IdentityAccessClient.class})
 @ConfigurationPropertiesScan
 @SpringBootApplication
 public class InterviewApplication {

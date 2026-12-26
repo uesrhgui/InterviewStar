@@ -4,10 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.interviewstar.billing.common.exception.BusinessException;
 import com.interviewstar.billing.common.exception.ErrorCode;
 import com.interviewstar.billing.config.PlatformProperties;
-import com.interviewstar.billing.mapper.membership.InterviewQuotaUsageMapper;
 import com.interviewstar.billing.mapper.membership.MembershipOrderMapper;
-import com.interviewstar.billing.mapper.users.UserMapper;
-import com.interviewstar.billing.model.entity.membership.InterviewQuotaUsage;
 import com.interviewstar.billing.model.entity.membership.MembershipOrder;
 import com.interviewstar.billing.model.entity.users.User;
 import com.interviewstar.billing.model.enums.users.UserRoleEnum;
@@ -15,21 +12,27 @@ import com.interviewstar.billing.model.vo.membership.MembershipOrderVO;
 import com.interviewstar.billing.model.vo.membership.MembershipStatusVO;
 import com.interviewstar.billing.service.membership.MembershipService;
 import com.interviewstar.contracts.billing.BillingOrderDTO;
-import java.time.LocalDate;
+import com.interviewstar.contracts.common.RemoteServiceException;
+import com.interviewstar.contracts.identity.IdentityAccessClient;
+import com.interviewstar.contracts.identity.MembershipRenewalRequest;
+import com.interviewstar.contracts.identity.MembershipStatusDTO;
+import feign.FeignException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 会员订单服务实现，复用数据库行锁保障模拟支付幂等与会员有效期顺延。
+ * 会员订单服务实现，通过 Identity 内部契约完成幂等会员续期，不再直接写入 users 或读取额度表。
  *
  * @author juntroy
  * 了解我：www.junnote.cn
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MembershipServiceImpl implements MembershipService {
@@ -40,9 +43,8 @@ public class MembershipServiceImpl implements MembershipService {
     private static final String PAID = "PAID";
     private static final String ENABLED = "ENABLED";
 
-    private final UserMapper userMapper;
     private final MembershipOrderMapper orderMapper;
-    private final InterviewQuotaUsageMapper quotaUsageMapper;
+    private final IdentityAccessClient identityAccessClient;
     private final PlatformProperties properties;
 
     /**
@@ -79,7 +81,7 @@ public class MembershipServiceImpl implements MembershipService {
     }
 
     /**
-     * 模拟支付成功回调，锁定用户和订单后在当前有效期基础上顺延会员。
+     * 模拟支付成功回调，锁定订单后调用 Identity 服务按订单号幂等顺延会员有效期。
      *
      * @param user 当前用户
      * @param orderNo 平台订单号
@@ -92,38 +94,24 @@ public class MembershipServiceImpl implements MembershipService {
         if (!properties.getMembership().isMockPaymentEnabled()) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "模拟支付当前未启用");
         }
-        User lockedUser = userMapper.selectByIdForUpdate(user.getId());
-        if (lockedUser == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "用户不存在");
-        }
         MembershipOrder order = orderMapper.selectByOrderNoForUpdate(orderNo);
         if (order == null || !Objects.equals(order.getUserId(), user.getId())) {
             throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "会员订单不存在");
         }
-        if (PAID.equals(order.getStatus())) {
-            return getStatus(lockedUser);
-        }
-        if (!PENDING.equals(order.getStatus())) {
+        if (!PENDING.equals(order.getStatus()) && !PAID.equals(order.getStatus())) {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员订单状态不允许支付");
         }
-        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
-        LocalDateTime start = lockedUser.getMemberExpireAt() != null
-                && lockedUser.getMemberExpireAt().isAfter(now)
-                ? lockedUser.getMemberExpireAt()
-                : now;
-        LocalDateTime expireAt = start.plusDays(order.getDurationDays());
-        lockedUser.setMemberExpireAt(expireAt);
-        if (userMapper.updateById(lockedUser) != 1) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员有效期更新失败");
+        MembershipStatusDTO status = renewViaIdentity(order);
+        if (PENDING.equals(order.getStatus())) {
+            order.setStatus(PAID);
+            order.setChannel(MOCK);
+            order.setProviderTradeNo("MOCK-" + orderNo);
+            order.setPaidAt(LocalDateTime.now(BUSINESS_ZONE));
+            if (orderMapper.updateById(order) != 1) {
+                throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员订单更新失败");
+            }
         }
-        order.setStatus(PAID);
-        order.setChannel(MOCK);
-        order.setProviderTradeNo("MOCK-" + orderNo);
-        order.setPaidAt(now);
-        if (orderMapper.updateById(order) != 1) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员订单更新失败");
-        }
-        return getStatus(lockedUser);
+        return toStatusView(status);
     }
 
     /**
@@ -153,60 +141,62 @@ public class MembershipServiceImpl implements MembershipService {
     }
 
     /**
-     * 计算模拟支付响应所需的会员与额度视图，M6 拆分 Identity 后改为身份与权益服务调用。
+     * 调用 Identity 内部续期接口，将远端业务异常或通信异常转换为统一的平台异常。
      *
-     * @param user 当前用户
-     * @return 会员与额度状态
+     * @param order 已锁定的会员订单
+     * @return Identity 返回的最新会员与额度状态
      */
-    private MembershipStatusVO getStatus(User user) {
-        requireValidUser(user);
-        LocalDate usageMonth = LocalDate.now(BUSINESS_ZONE).withDayOfMonth(1);
-        int used = currentUsage(user.getId(), usageMonth);
-        boolean active = isActiveMember(user);
-        boolean unlimited = isAdmin(user);
-        int limit = unlimited ? -1 : active
-                ? properties.getMembership().getMemberMonthlyInterviews()
-                : properties.getMembership().getFreeMonthlyInterviews();
+    private MembershipStatusDTO renewViaIdentity(MembershipOrder order) {
+        try {
+            MembershipStatusDTO status = identityAccessClient.renewMembership(
+                    order.getUserId(),
+                    new MembershipRenewalRequest(order.getOrderNo(), order.getDurationDays(), MOCK));
+            if (status == null) {
+                throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员续期响应为空");
+            }
+            return status;
+        } catch (RemoteServiceException exception) {
+            int code = exception.getCode();
+            if (code == ErrorCode.PARAMS_ERROR.getCode()
+                    || code == ErrorCode.NOT_LOGIN_ERROR.getCode()
+                    || code == ErrorCode.NOT_FOUND_ERROR.getCode()
+                    || code == ErrorCode.IDEMPOTENCY_CONFLICT.getCode()) {
+                throw new BusinessException(code, exception.getMessage());
+            }
+            log.warn("Identity renewal rejected orderNo={} code={} traceId={}",
+                    order.getOrderNo(), code, exception.getTraceId());
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, exception.getMessage());
+        } catch (FeignException exception) {
+            log.error("Identity renewal failed orderNo={} status={}", order.getOrderNo(), exception.status());
+            throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员续期服务暂不可用，请稍后重试");
+        }
+    }
+
+    /**
+     * 将 Identity 返回的会员状态快照与本地套餐配置组装为前端视图。
+     *
+     * @param status Identity 返回的会员状态快照
+     * @return 会员与额度视图
+     */
+    private MembershipStatusVO toStatusView(MembershipStatusDTO status) {
+        PlatformProperties.Membership membership = properties.getMembership();
         MembershipStatusVO view = new MembershipStatusVO();
-        view.setMemberActive(active);
-        view.setMemberExpireAt(user.getMemberExpireAt());
-        view.setUsageMonth(usageMonth);
-        view.setMonthlyInterviewUsed(used);
-        view.setMonthlyInterviewLimit(limit);
-        view.setMonthlyInterviewRemaining(unlimited ? -1 : Math.max(limit - used, 0));
-        view.setMemberMonthlyInterviews(properties.getMembership().getMemberMonthlyInterviews());
-        view.setUnlimited(unlimited);
-        view.setPlanCode(properties.getMembership().getPlanCode());
-        view.setPlanName(properties.getMembership().getPlanName());
-        view.setPriceFen(properties.getMembership().getPriceFen());
-        view.setDurationDays(properties.getMembership().getDurationDays());
-        view.setMockPaymentEnabled(properties.getMembership().isMockPaymentEnabled());
+        view.setMemberActive(status.memberActive());
+        view.setMemberExpireAt(status.memberExpireAt() == null
+                ? null
+                : LocalDateTime.ofInstant(status.memberExpireAt(), BUSINESS_ZONE));
+        view.setUsageMonth(status.usageMonth());
+        view.setMonthlyInterviewUsed(status.monthlyInterviewUsed());
+        view.setMonthlyInterviewLimit(status.monthlyInterviewLimit());
+        view.setMonthlyInterviewRemaining(status.monthlyInterviewRemaining());
+        view.setMemberMonthlyInterviews(status.memberMonthlyInterviews());
+        view.setUnlimited(status.unlimited());
+        view.setPlanCode(membership.getPlanCode());
+        view.setPlanName(membership.getPlanName());
+        view.setPriceFen(membership.getPriceFen());
+        view.setDurationDays(membership.getDurationDays());
+        view.setMockPaymentEnabled(membership.isMockPaymentEnabled());
         return view;
-    }
-
-    /**
-     * 查询当月已消费面试次数，仅用于保持模拟支付响应字段兼容。
-     *
-     * @param userId 用户 ID
-     * @param usageMonth 自然月首日
-     * @return 已消费次数
-     */
-    private int currentUsage(Long userId, LocalDate usageMonth) {
-        InterviewQuotaUsage usage = quotaUsageMapper.selectOne(new QueryWrapper<InterviewQuotaUsage>()
-                .eq("user_id", userId)
-                .eq("usage_month", usageMonth));
-        return usage == null ? 0 : usage.getUsedCount();
-    }
-
-    /**
-     * 判断用户会员是否仍在有效期内。
-     *
-     * @param user 当前用户，可为空
-     * @return 有效会员返回 true
-     */
-    private boolean isActiveMember(User user) {
-        return user != null && user.getMemberExpireAt() != null
-                && user.getMemberExpireAt().isAfter(LocalDateTime.now(BUSINESS_ZONE));
     }
 
     /**

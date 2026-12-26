@@ -229,7 +229,6 @@ class InterviewQuestionCatalogIntegrationTest {
      * 清理全部测试表。
      */
     private void cleanDatabase() {
-        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM user_weak_point");
         jdbcTemplate.update("DELETE FROM interview_question");
         jdbcTemplate.update("DELETE FROM interview_report");

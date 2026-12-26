@@ -186,6 +186,11 @@
             <version>${interviewstar-contracts.version}</version>
         </dependency>
         <dependency>
+            <groupId>com.interviewstar</groupId>
+            <artifactId>interviewstar-identity-api</artifactId>
+            <version>${interviewstar-contracts.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>

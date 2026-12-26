@@ -1,6 +1,7 @@
 package com.interviewstar.billing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.interviewstar.billing.security.JwtService;
 import com.interviewstar.billing.security.UserPrincipal;
+import com.interviewstar.contracts.identity.IdentityAccessClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,13 +46,15 @@ class MockPaymentDisabledIntegrationTest {
     @MockitoBean
     private StringRedisTemplate stringRedisTemplate;
 
+    @MockitoBean
+    private IdentityAccessClient identityAccessClient;
+
     /**
-     * 清理订单、额度和用户数据。
+     * 清理订单和用户数据。
      */
     @BeforeEach
     void cleanDatabase() {
         jdbcTemplate.update("DELETE FROM membership_order");
-        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
     }
 
@@ -87,5 +91,6 @@ class MockPaymentDisabledIntegrationTest {
                 .isEqualTo("PENDING");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT member_expire_at FROM users WHERE id = ?", Object.class, userId)).isNull();
+        verifyNoInteractions(identityAccessClient);
     }
 }

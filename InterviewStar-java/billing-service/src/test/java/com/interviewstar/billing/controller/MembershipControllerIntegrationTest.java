@@ -1,6 +1,8 @@
 package com.interviewstar.billing.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -15,21 +17,28 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.interviewstar.billing.mapper.users.UserMapper;
 import com.interviewstar.billing.model.entity.users.User;
+import com.interviewstar.billing.model.vo.membership.MembershipStatusVO;
 import com.interviewstar.billing.security.JwtService;
 import com.interviewstar.billing.security.UserPrincipal;
 import com.interviewstar.billing.service.membership.MembershipService;
-import com.interviewstar.billing.model.vo.membership.MembershipStatusVO;
+import com.interviewstar.contracts.common.RemoteServiceException;
+import com.interviewstar.contracts.identity.IdentityAccessClient;
+import com.interviewstar.contracts.identity.MembershipRenewalRequest;
+import com.interviewstar.contracts.identity.MembershipStatusDTO;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +54,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * Billing 服务集成测试，验证订单创建、模拟支付、并发幂等、鉴权和内部订单契约。
+ * Billing 服务集成测试，验证订单创建、模拟支付、Identity 续期调用、并发幂等、鉴权和内部订单契约。
  *
  * @author juntroy
  * 了解我：www.junnote.cn
@@ -73,19 +82,31 @@ class MembershipControllerIntegrationTest {
     @MockitoBean
     private StringRedisTemplate stringRedisTemplate;
 
+    @MockitoBean
+    private IdentityAccessClient identityAccessClient;
+
+    private final Map<Long, LocalDateTime> fakeUserExpireMap = new ConcurrentHashMap<>();
+    private final Map<String, MembershipStatusDTO> fakeRenewalLog = new ConcurrentHashMap<>();
+    private final Map<Long, Integer> fakeUsedCountMap = new ConcurrentHashMap<>();
+    private final AtomicInteger renewalWriteCount = new AtomicInteger();
+
     /**
-     * 重置 Redis 黑名单替身并清理全部测试数据。
+     * 重置 Redis 黑名单与 Identity 契约替身，并清理全部测试数据。
      */
     @BeforeEach
     void setUp() {
-        reset(stringRedisTemplate);
+        reset(stringRedisTemplate, identityAccessClient);
         jdbcTemplate.update("DELETE FROM membership_order");
-        jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
+        fakeUserExpireMap.clear();
+        fakeRenewalLog.clear();
+        fakeUsedCountMap.clear();
+        renewalWriteCount.set(0);
+        stubIdempotentRenewal();
     }
 
     /**
-     * 验证普通用户可创建服务端定价订单，模拟支付后升级额度、保持幂等并透传追踪号。
+     * 验证普通用户可创建服务端定价订单，模拟支付经 Identity 幂等续期且 Billing 不直写 users 表。
      *
      * @throws Exception 请求或 JSON 解析失败时抛出
      */
@@ -113,9 +134,7 @@ class MembershipControllerIntegrationTest {
                 .andReturn();
         String orderNo = responseJson(createResult).path("data").path("orderNo").asText();
 
-        LocalDate usageMonth = LocalDate.now(BUSINESS_ZONE).withDayOfMonth(1);
-        jdbcTemplate.update("INSERT INTO interview_quota_usage(user_id,usage_month,used_count) VALUES (?, ?, 1)",
-                userId, usageMonth);
+        fakeUsedCountMap.put(userId, 1);
         LocalDateTime beforePay = LocalDateTime.now(BUSINESS_ZONE);
 
         mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", orderNo)
@@ -145,8 +164,10 @@ class MembershipControllerIntegrationTest {
                 .isEqualTo("MOCK-" + orderNo);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT paid_at FROM membership_order WHERE order_no = ?", LocalDateTime.class, orderNo)).isNotNull();
-        LocalDateTime firstExpireAt = jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
+        // Billing 自身不再直接写入 users.member_expire_at
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT member_expire_at FROM users WHERE id = ?", Object.class, userId)).isNull();
+        LocalDateTime firstExpireAt = fakeUserExpireMap.get(userId);
         assertThat(firstExpireAt).isAfter(LocalDateTime.now(BUSINESS_ZONE).plusDays(29));
         assertThat(firstExpireAt).isBefore(LocalDateTime.now(BUSINESS_ZONE).plusDays(31));
         assertThat(firstExpireAt).isAfter(beforePay);
@@ -156,38 +177,70 @@ class MembershipControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.memberActive").value(true))
                 .andExpect(jsonPath("$.data.monthlyInterviewRemaining").value(2));
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId))
-                .isEqualTo(firstExpireAt);
+        assertThat(fakeUserExpireMap.get(userId)).isEqualTo(firstExpireAt);
+        assertThat(renewalWriteCount.get()).isEqualTo(1);
     }
 
     /**
-     * 验证有效会员重复购买时在现有到期时间基础上继续顺延 30 天。
+     * 验证有效会员重复购买时经 Identity 在现有到期时间基础上继续顺延 30 天。
      *
      * @throws Exception 请求或 JSON 解析失败时抛出
      */
     @Test
     void secondPurchaseExtendsCurrentMembership() throws Exception {
-        long userId = insertUser("membership_extend", "USER", LocalDateTime.now(BUSINESS_ZONE).plusDays(10));
+        LocalDateTime initialExpire = LocalDateTime.now(BUSINESS_ZONE).plusDays(10);
+        long userId = insertUser("membership_extend", "USER", initialExpire);
+        fakeUserExpireMap.put(userId, initialExpire);
         String authorization = bearer(userId, "membership_extend", "USER");
 
         String firstOrder = createOrder(authorization);
-        LocalDateTime initialExpire = jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
         mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", firstOrder)
                         .header("Authorization", authorization))
                 .andExpect(status().isOk());
-        LocalDateTime persistedFirst = jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
+        LocalDateTime persistedFirst = fakeUserExpireMap.get(userId);
         assertThat(persistedFirst).isAfter(initialExpire.plusDays(29));
 
         String secondOrder = createOrder(authorization);
         mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", secondOrder)
                         .header("Authorization", authorization))
                 .andExpect(status().isOk());
-        LocalDateTime persistedSecond = jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
+        LocalDateTime persistedSecond = fakeUserExpireMap.get(userId);
         assertThat(persistedSecond).isAfter(persistedFirst.plusDays(29));
+    }
+
+    /**
+     * 验证 Identity 续期失败时订单保持 PENDING 回滚，恢复后重试可正常完成支付。
+     *
+     * @throws Exception 请求或 JSON 解析失败时抛出
+     */
+    @Test
+    void renewalFailureRollsBackOrderAndRetrySucceeds() throws Exception {
+        long userId = insertUser("renewal_retry_user", "USER", null);
+        String authorization = bearer(userId, "renewal_retry_user", "USER");
+        String orderNo = createOrder(authorization);
+
+        when(identityAccessClient.renewMembership(anyLong(), any(MembershipRenewalRequest.class)))
+                .thenThrow(new RemoteServiceException(503, 50300, "Identity 暂不可用", "trace-503"));
+
+        mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", orderNo)
+                        .header("Authorization", authorization))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(50001));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM membership_order WHERE order_no = ?", String.class, orderNo))
+                .isEqualTo("PENDING");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT paid_at FROM membership_order WHERE order_no = ?", LocalDateTime.class, orderNo))
+                .isNull();
+
+        stubIdempotentRenewal();
+        mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", orderNo)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberActive").value(true));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT status FROM membership_order WHERE order_no = ?", String.class, orderNo))
+                .isEqualTo("PAID");
     }
 
     /**
@@ -313,7 +366,7 @@ class MembershipControllerIntegrationTest {
     }
 
     /**
-     * 验证并发模拟支付对同一订单只顺延一次会员有效期，其余调用返回幂等成功。
+     * 验证并发模拟支付对同一订单只续期一次，其余调用返回幂等成功。
      *
      * @throws Exception 并发执行失败时抛出
      */
@@ -345,10 +398,10 @@ class MembershipControllerIntegrationTest {
             assertThat(pool.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         }
 
-        LocalDateTime expireAt = jdbcTemplate.queryForObject(
-                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
+        LocalDateTime expireAt = fakeUserExpireMap.get(userId);
         assertThat(expireAt).isAfter(LocalDateTime.now(BUSINESS_ZONE).plusDays(29));
         assertThat(expireAt).isBefore(LocalDateTime.now(BUSINESS_ZONE).plusDays(31));
+        assertThat(renewalWriteCount.get()).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM membership_order WHERE order_no = ?", String.class, orderNo))
                 .isEqualTo("PAID");
@@ -372,6 +425,43 @@ class MembershipControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
+    }
+
+    /**
+     * 配置线程安全的幂等续期 stub，模拟 Identity 服务的顺延与幂等行为。
+     */
+    private void stubIdempotentRenewal() {
+        when(identityAccessClient.renewMembership(anyLong(), any(MembershipRenewalRequest.class)))
+                .thenAnswer(invocation -> {
+                    Long userId = invocation.getArgument(0);
+                    MembershipRenewalRequest request = invocation.getArgument(1);
+                    synchronized (fakeRenewalLog) {
+                        MembershipStatusDTO existing = fakeRenewalLog.get(request.idempotencyKey());
+                        if (existing != null) {
+                            return existing;
+                        }
+                        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+                        LocalDateTime previous = fakeUserExpireMap.get(userId);
+                        LocalDateTime start = previous != null && previous.isAfter(now) ? previous : now;
+                        LocalDateTime expireAt = start.plusDays(request.durationDays());
+                        fakeUserExpireMap.put(userId, expireAt);
+                        renewalWriteCount.incrementAndGet();
+                        int used = fakeUsedCountMap.getOrDefault(userId, 0);
+                        Instant expireInstant = expireAt.atZone(BUSINESS_ZONE).toInstant();
+                        MembershipStatusDTO dto = new MembershipStatusDTO(
+                                userId,
+                                true,
+                                expireInstant,
+                                LocalDate.now(BUSINESS_ZONE).withDayOfMonth(1),
+                                used,
+                                3,
+                                Math.max(3 - used, 0),
+                                3,
+                                false);
+                        fakeRenewalLog.put(request.idempotencyKey(), dto);
+                        return dto;
+                    }
+                });
     }
 
     /**

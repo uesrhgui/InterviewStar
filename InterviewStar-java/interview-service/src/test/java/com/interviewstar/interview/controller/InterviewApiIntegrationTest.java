@@ -1,8 +1,14 @@
 package com.interviewstar.interview.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,14 +18,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.interviewstar.contracts.common.RemoteServiceException;
+import com.interviewstar.contracts.identity.IdentityAccessClient;
+import com.interviewstar.contracts.identity.InterviewQuotaReservationDTO;
+import com.interviewstar.contracts.identity.InterviewQuotaReservationRequest;
 import com.interviewstar.interview.common.exception.BusinessException;
+import com.interviewstar.interview.mapper.interviews.InterviewSessionMapper;
 import com.interviewstar.interview.model.InterviewCreateRequest;
+import com.interviewstar.interview.model.InterviewSession;
 import com.interviewstar.interview.security.JwtService;
 import com.interviewstar.interview.security.UserPrincipal;
 import com.interviewstar.interview.service.InterviewService;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -28,6 +44,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,11 +53,12 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * Interview 服务 REST 集成测试，验证会话所有权、会员额度、题库范围、删除和内部摘要契约。
+ * Interview 服务 REST 集成测试，验证会话所有权、Identity 额度预占/确认/释放、题库范围、删除和内部摘要契约。
  *
  * @author juntroy
  * 了解我：www.junnote.cn
@@ -49,6 +67,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class InterviewApiIntegrationTest {
+
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
 
     @Autowired
     private MockMvc mockMvc;
@@ -61,16 +81,24 @@ class InterviewApiIntegrationTest {
     @Autowired
     private InterviewService interviewService;
 
+    @MockitoSpyBean
+    private InterviewSessionMapper sessionMapper;
+
     @MockitoBean
     private StringRedisTemplate stringRedisTemplate;
 
+    @MockitoBean
+    private IdentityAccessClient identityAccessClient;
+
+    private final Map<Long, Integer> fakeUsedByUser = new ConcurrentHashMap<>();
+    private final Map<String, FakeReservation> fakeReservations = new ConcurrentHashMap<>();
+
     /**
-     * 清理全部共享事实表，保持每个测试独立。
+     * 清理全部共享事实表并重置 Identity 额度契约替身，保持每个测试独立。
      */
     @BeforeEach
     void cleanDatabase() {
-        reset(stringRedisTemplate);
-        jdbcTemplate.update("DELETE FROM interview_quota_usage");
+        reset(stringRedisTemplate, identityAccessClient, sessionMapper);
         jdbcTemplate.update("DELETE FROM user_weak_point");
         jdbcTemplate.update("DELETE FROM interview_question");
         jdbcTemplate.update("DELETE FROM interview_report");
@@ -79,10 +107,13 @@ class InterviewApiIntegrationTest {
         jdbcTemplate.update("DELETE FROM question");
         jdbcTemplate.update("DELETE FROM question_bank");
         jdbcTemplate.update("DELETE FROM users");
+        fakeUsedByUser.clear();
+        fakeReservations.clear();
+        stubQuotaContract();
     }
 
     /**
-     * 验证创建面试后事实入库、响应不泄露原始 JD/简历，并透传 X-Trace-Id。
+     * 验证创建面试后事实入库、响应不泄露原始 JD/简历、透传追踪号，并依次预占与确认额度。
      *
      * @throws Exception 请求或解析失败时抛出
      */
@@ -97,6 +128,11 @@ class InterviewApiIntegrationTest {
                 .andExpect(jsonPath("$.data").isNumber())
                 .andReturn();
         long interviewId = objectMapper.readTree(result.getResponse().getContentAsString()).path("data").asLong();
+
+        verify(identityAccessClient).reserveInterviewQuota(
+                Mockito.eq(userId), any(InterviewQuotaReservationRequest.class));
+        verify(identityAccessClient).confirmInterviewQuota(anyString());
+        verify(identityAccessClient, never()).releaseInterviewQuota(anyString());
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT status FROM interview_session WHERE id = ?", String.class, interviewId)).isEqualTo("INIT");
@@ -119,6 +155,28 @@ class InterviewApiIntegrationTest {
                         .header("Authorization", bearer(userId, "interview_owner", "USER")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    /**
+     * 验证会话持久化失败时会自动调用 releaseInterviewQuota 释放额度且不残留会话。
+     */
+    @Test
+    void persistenceFailureReleasesReservedQuota() {
+        long userId = insertUser("release_on_fail", "USER", null);
+        Mockito.doThrow(new RuntimeException("模拟数据库写入失败"))
+                .when(sessionMapper).insert(any(InterviewSession.class));
+
+        InterviewCreateRequest request = new InterviewCreateRequest();
+        request.setJd("JD");
+        request.setResume("Resume");
+
+        assertThatThrownBy(() -> interviewService.create(userId, request))
+                .isInstanceOf(RuntimeException.class);
+        verify(identityAccessClient).reserveInterviewQuota(
+                Mockito.eq(userId), any(InterviewQuotaReservationRequest.class));
+        verify(identityAccessClient).releaseInterviewQuota(anyString());
+        verify(identityAccessClient, never()).confirmInterviewQuota(anyString());
+        assertThat(fakeUsedByUser.getOrDefault(userId, 0)).isZero();
     }
 
     /**
@@ -161,8 +219,7 @@ class InterviewApiIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM interview_session WHERE user_id = ?", Integer.class, userId)).isEqualTo(1);
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT used_count FROM interview_quota_usage WHERE user_id = ?", Integer.class, userId)).isEqualTo(1);
+        assertThat(fakeUsedByUser.get(userId)).isEqualTo(1);
     }
 
     /**
@@ -183,7 +240,7 @@ class InterviewApiIntegrationTest {
     }
 
     /**
-     * 验证管理员不受月度面试额度限制且不产生额度记录。
+     * 验证管理员不受月度面试额度限制且不计入已消费次数。
      *
      * @throws Exception 请求失败时抛出
      */
@@ -194,12 +251,12 @@ class InterviewApiIntegrationTest {
             create(adminId, "quota_admin", "ADMIN", "ADMIN-JD" + index, "ADMIN-Resume" + index, null)
                     .andExpect(status().isOk());
         }
-        assertThat(jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM interview_quota_usage WHERE user_id = ?", Integer.class, adminId)).isZero();
+        assertThat(fakeUsedByUser.getOrDefault(adminId, 0)).isZero();
+        verify(identityAccessClient, atLeastOnce()).confirmInterviewQuota(anyString());
     }
 
     /**
-     * 验证并发创建无法突破普通用户的月度额度，行锁和短事务只允许一个请求成功。
+     * 验证并发创建无法突破普通用户的月度额度，仅允许一个请求成功。
      *
      * @throws Exception 并发执行失败时抛出
      */
@@ -249,7 +306,7 @@ class InterviewApiIntegrationTest {
     }
 
     /**
-     * 验证删除面试清除题目快照、逻辑删除报告且不返还当月额度。
+     * 验证删除面试清除题目快照、逻辑删除报告、不调用 release 且不返还当月额度。
      *
      * @throws Exception 请求失败时抛出
      */
@@ -264,6 +321,7 @@ class InterviewApiIntegrationTest {
                         .header("Authorization", bearer(userId, "delete_quota", "USER")))
                 .andExpect(status().isOk());
 
+        verify(identityAccessClient, never()).releaseInterviewQuota(anyString());
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT deleted FROM interview_session WHERE id = ?", Integer.class, interviewId)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
@@ -299,7 +357,7 @@ class InterviewApiIntegrationTest {
     }
 
     /**
-     * 验证空白 JD 返回 400 且不会写入会话或消耗额度。
+     * 验证空白 JD 返回 400 且不会写入会话或预占额度。
      *
      * @throws Exception 请求失败时抛出
      */
@@ -309,7 +367,7 @@ class InterviewApiIntegrationTest {
         create(userId, "blank_interview", "USER", " ", "Resume", null)
                 .andExpect(status().isBadRequest());
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM interview_session", Integer.class)).isZero();
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM interview_quota_usage", Integer.class)).isZero();
+        verify(identityAccessClient, never()).reserveInterviewQuota(anyLong(), any());
     }
 
     /**
@@ -358,6 +416,129 @@ class InterviewApiIntegrationTest {
                         .header("Authorization", bearer(userId, "revoked_user", "USER")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(40100));
+    }
+
+    /**
+     * 配置线程安全的 Identity 额度预占/确认/释放 stub。
+     */
+    private void stubQuotaContract() {
+        when(identityAccessClient.reserveInterviewQuota(anyLong(), any(InterviewQuotaReservationRequest.class)))
+                .thenAnswer(invocation -> {
+                    Long userId = invocation.getArgument(0);
+                    InterviewQuotaReservationRequest request = invocation.getArgument(1);
+                    String key = request.reservationKey();
+                    synchronized (fakeReservations) {
+                        FakeReservation existing = fakeReservations.get(key);
+                        if (existing != null) {
+                            return toDto(key, existing, limitOf(userId));
+                        }
+                        String role = jdbcTemplate.queryForObject(
+                                "SELECT role FROM users WHERE id = ?", String.class, userId);
+                        if ("ADMIN".equals(role)) {
+                            FakeReservation bypassed = new FakeReservation(userId, "BYPASSED", false);
+                            fakeReservations.put(key, bypassed);
+                            return toDto(key, bypassed, -1);
+                        }
+                        int limit = limitOf(userId);
+                        int used = fakeUsedByUser.getOrDefault(userId, 0);
+                        if (used >= limit) {
+                            throw new RemoteServiceException(429, 42901, "本月 AI 面试次数已用完", "trace-429");
+                        }
+                        fakeUsedByUser.put(userId, used + 1);
+                        FakeReservation reserved = new FakeReservation(userId, "RESERVED", true);
+                        fakeReservations.put(key, reserved);
+                        return toDto(key, reserved, limit);
+                    }
+                });
+        when(identityAccessClient.confirmInterviewQuota(anyString()))
+                .thenAnswer(invocation -> {
+                    String key = invocation.getArgument(0);
+                    synchronized (fakeReservations) {
+                        FakeReservation existing = fakeReservations.get(key);
+                        if (existing == null) {
+                            throw new RemoteServiceException(404, 40400, "额度预占记录不存在", "trace-404");
+                        }
+                        if (!"BYPASSED".equals(existing.status)) {
+                            existing.status = "CONFIRMED";
+                        }
+                        return toDto(key, existing, "BYPASSED".equals(existing.status) ? -1 : limitOf(existing.userId));
+                    }
+                });
+        when(identityAccessClient.releaseInterviewQuota(anyString()))
+                .thenAnswer(invocation -> {
+                    String key = invocation.getArgument(0);
+                    synchronized (fakeReservations) {
+                        FakeReservation existing = fakeReservations.get(key);
+                        if (existing == null) {
+                            throw new RemoteServiceException(404, 40400, "额度预占记录不存在", "trace-404");
+                        }
+                        if ("RESERVED".equals(existing.status) && existing.counted) {
+                            fakeUsedByUser.computeIfPresent(existing.userId, (id, count) -> Math.max(count - 1, 0));
+                            existing.status = "RELEASED";
+                        }
+                        return toDto(key, existing, "BYPASSED".equals(existing.status) ? -1 : limitOf(existing.userId));
+                    }
+                });
+    }
+
+    /**
+     * 按当前 H2 用户记录计算月度面试上限。
+     *
+     * @param userId 用户 ID
+     * @return 上限，管理员为 -1
+     */
+    private int limitOf(long userId) {
+        String role = jdbcTemplate.queryForObject("SELECT role FROM users WHERE id = ?", String.class, userId);
+        if ("ADMIN".equals(role)) {
+            return -1;
+        }
+        LocalDateTime expireAt = jdbcTemplate.queryForObject(
+                "SELECT member_expire_at FROM users WHERE id = ?", LocalDateTime.class, userId);
+        return expireAt != null && expireAt.isAfter(LocalDateTime.now(BUSINESS_ZONE)) ? 3 : 1;
+    }
+
+    /**
+     * 将测试预占记录转换为契约 DTO。
+     *
+     * @param key 预占键
+     * @param reservation 预占记录
+     * @param limit 上限
+     * @return 预占 DTO
+     */
+    private InterviewQuotaReservationDTO toDto(String key, FakeReservation reservation, int limit) {
+        boolean unlimited = limit < 0;
+        int used = fakeUsedByUser.getOrDefault(reservation.userId, 0);
+        return new InterviewQuotaReservationDTO(
+                key,
+                reservation.userId,
+                reservation.status,
+                LocalDate.now(BUSINESS_ZONE).withDayOfMonth(1),
+                used,
+                limit,
+                unlimited ? -1 : Math.max(limit - used, 0),
+                unlimited);
+    }
+
+    /**
+     * 测试用预占内存记录。
+     */
+    private static final class FakeReservation {
+        private final long userId;
+        private String status;
+        private final boolean counted;
+
+        /**
+         * 初始化测试预占记录。
+         *
+         * @param userId 用户 ID
+         * @param status 预占状态
+         * @param counted 是否计数
+         */
+        private FakeReservation(long userId, String status, boolean counted) {
+            this.userId = userId;
+            this.status = status;
+            this.counted = counted;
+        }
     }
 
     /**

@@ -97,6 +97,14 @@
             <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-openfeign</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
             <version>${mybatis-plus.version}</version>
@@ -139,6 +147,11 @@
         <dependency>
             <groupId>com.interviewstar</groupId>
             <artifactId>interviewstar-billing-api</artifactId>
+            <version>${interviewstar-contracts.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.interviewstar</groupId>
+            <artifactId>interviewstar-identity-api</artifactId>
             <version>${interviewstar-contracts.version}</version>
         </dependency>
         <dependency>

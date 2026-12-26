@@ -66,6 +66,8 @@ class IdentityAccessIntegrationTest {
     @BeforeEach
     void setUp() {
         reset(stringRedisTemplate, adminAuditClient);
+        jdbcTemplate.update("DELETE FROM interview_quota_reservation");
+        jdbcTemplate.update("DELETE FROM membership_renewal_log");
         jdbcTemplate.update("DELETE FROM interview_quota_usage");
         jdbcTemplate.update("DELETE FROM users");
         when(stringRedisTemplate.hasKey(anyString())).thenReturn(false);

@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -52,7 +53,7 @@ public class InterviewServiceImpl implements InterviewService {
     private final TransactionTemplate transactionTemplate;
 
     /**
-     * 创建面试，输入解析与权限查询在事务外执行，额度消费和会话插入在同一短事务内完成。
+     * 创建面试，输入解析、权限校验和额度预占在事务外执行，会话落库失败时释放预占、成功后确认预占。
      *
      * @param userId 当前用户 ID
      * @param request 创建请求
@@ -66,25 +67,33 @@ public class InterviewServiceImpl implements InterviewService {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "JD 和简历不能为空");
         }
         List<Long> bankIds = validateBankIds(userId, request.getSelectedBankIds());
-        Long interviewId = transactionTemplate.execute(status -> {
-            quotaService.consumeInterviewQuota(userId);
-            InterviewSession session = new InterviewSession();
-            session.setUserId(userId);
-            session.setJdText(jd);
-            session.setResumeText(resume);
-            session.setStatus("INIT");
-            session.setSelectedBankIdsJson(writeJson(bankIds));
-            session.setModelName(properties.getInterview().getModelName());
-            session.setPromptVersion(properties.getInterview().getPromptVersion());
-            session.setRetentionExpiresAt(LocalDateTime.now().plus(properties.getInterview().getRetention()));
-            if (sessionMapper.insert(session) != 1) {
+        String reservationKey = "interview-create:" + userId + ":" + UUID.randomUUID();
+        quotaService.reserveInterviewQuota(userId, reservationKey);
+        Long interviewId;
+        try {
+            interviewId = transactionTemplate.execute(status -> {
+                InterviewSession session = new InterviewSession();
+                session.setUserId(userId);
+                session.setJdText(jd);
+                session.setResumeText(resume);
+                session.setStatus("INIT");
+                session.setSelectedBankIdsJson(writeJson(bankIds));
+                session.setModelName(properties.getInterview().getModelName());
+                session.setPromptVersion(properties.getInterview().getPromptVersion());
+                session.setRetentionExpiresAt(LocalDateTime.now().plus(properties.getInterview().getRetention()));
+                if (sessionMapper.insert(session) != 1) {
+                    throw new BusinessException(ErrorCode.OPERATION_ERROR, "面试创建失败");
+                }
+                return session.getId();
+            });
+            if (interviewId == null) {
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, "面试创建失败");
             }
-            return session.getId();
-        });
-        if (interviewId == null) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "面试创建失败");
+        } catch (RuntimeException exception) {
+            quotaService.releaseInterviewQuota(reservationKey);
+            throw exception;
         }
+        quotaService.confirmInterviewQuota(reservationKey);
         return interviewId;
     }
 
