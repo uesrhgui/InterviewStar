@@ -1,0 +1,82 @@
+.is-markdown {
+  color: var(--is-text-primary);
+  font-size: 0.965rem;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.is-markdown > *:first-child {
+  margin-top: 0;
+}
+
+.is-markdown > *:last-child {
+  margin-bottom: 0;
+}
+
+.is-markdown h1,
+.is-markdown h2,
+.is-markdown h3,
+.is-markdown h4 {
+  margin: 1.25em 0 0.55em;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.is-markdown p,
+.is-markdown ul,
+.is-markdown ol,
+.is-markdown blockquote {
+  margin: 0.7em 0;
+}
+
+.is-markdown ul,
+.is-markdown ol {
+  padding-left: 1.35rem;
+}
+
+.is-markdown code:not(pre code) {
+  padding: 0.14rem 0.42rem;
+  border-radius: 7px;
+  font-size: 0.875em;
+  background: color-mix(in srgb, var(--is-accent-primary) 12%, transparent);
+  color: var(--is-accent-primary);
+}
+
+.is-markdown pre {
+  margin: 0.9rem 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  border-radius: 14px;
+  background: #0b1324;
+  color: #e2ecff;
+  border: 1px solid rgba(148, 185, 255, 0.18);
+  font-size: 0.86rem;
+  line-height: 1.62;
+}
+
+.is-markdown blockquote {
+  padding: 0.55rem 0.95rem;
+  border-left: 3px solid var(--is-accent-primary);
+  background: color-mix(in srgb, var(--is-accent-primary) 7%, transparent);
+  border-radius: 0 10px 10px 0;
+  color: var(--is-text-secondary);
+}
+
+.is-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9rem 0;
+  font-size: 0.9rem;
+}
+
+.is-markdown th,
+.is-markdown td {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--is-border-subtle);
+  text-align: left;
+}
+
+.is-markdown th {
+  background: color-mix(in srgb, var(--is-text-primary) 5%, transparent);
+  font-weight: 600;
+}

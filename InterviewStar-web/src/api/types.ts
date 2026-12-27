@@ -1,5 +1,22 @@
+export type UserRole = 'USER' | 'ADMIN' | 'BAN'
+
+export interface ApiEnvelope<T> {
+  code: number
+  message: string
+  data: T
+  traceId?: string
+}
+
+export interface Page<T> {
+  records: T[]
+  total: number
+  current: number
+  size: number
+}
+
 export interface LoginUser {
   id: number
+  userAccount?: string
   userName?: string
   userAvatar?: string
   userProfile?: string
@@ -11,10 +28,29 @@ export interface LoginUser {
   expertiseDirection?: string
   memberExpireAt?: string
   token?: string
+  tokenType?: string
   expiresIn?: number
 }
 
-export type UserRole = 'USER' | 'ADMIN' | 'BAN'
+export interface UserUpdateMyInput {
+  userName?: string
+  userAvatar?: string
+  userProfile?: string
+}
+
+export interface UserEditInput extends UserUpdateMyInput {
+  phoneNumber?: string
+  email?: string
+  grade?: string
+  workExperience?: string
+  expertiseDirection?: string
+}
+
+export interface UserPasswordUpdateInput {
+  oldPassword: string
+  newPassword: string
+  checkPassword: string
+}
 
 export interface ManagedUser {
   id: number
@@ -28,60 +64,230 @@ export interface ManagedUser {
   createTime?: string
 }
 
-export interface Page<T> {
-  records: T[]
-  total: number
+export interface UserQuery {
+  id?: number
+  userAccount?: string
+  userName?: string
+  userProfile?: string
+  userRole?: UserRole | ''
   current: number
-  size: number
+  pageSize: number
+  sortField?: 'createTime'
+  sortOrder?: 'ascend' | 'descend'
 }
+
+export interface UserCreateInput {
+  userAccount: string
+  userName?: string
+  userAvatar?: string
+  userRole: UserRole
+}
+
+export interface UserUpdateInput {
+  id: number
+  userName?: string
+  userAvatar?: string
+  userProfile?: string
+  userRole: UserRole
+}
+
+export type BankScope = 'OFFICIAL' | 'MINE'
+export type BankOwnerType = 'SYSTEM' | 'USER'
+export type BankVisibility = 'PUBLIC' | 'PRIVATE'
+export type BankStatus = 'DRAFT' | 'READY' | 'DISABLED'
 
 export interface QuestionBank {
   id: number
   title: string
   description?: string
   picture?: string
-  ownerType: 'SYSTEM' | 'USER'
+  ownerType: BankOwnerType
   ownerId?: number
-  visibility: 'PUBLIC' | 'PRIVATE'
-  status: 'DRAFT' | 'READY' | 'DISABLED'
+  visibility: BankVisibility
+  status: BankStatus
   memberOnly?: boolean
   accessible?: boolean
+  createTime?: string
+  updateTime?: string
 }
+
+export interface QuestionBankCreateInput {
+  title: string
+  description?: string
+  picture?: string
+  status?: BankStatus
+  memberOnly?: boolean
+}
+
+export interface QuestionBankUpdateInput {
+  title?: string
+  description?: string
+  picture?: string
+  visibility?: BankVisibility
+  status?: BankStatus
+  memberOnly?: boolean
+}
+
+export type QuestionType = 'BASIC' | 'EXPERIENCE' | 'DESIGN' | 'ALGORITHM'
+export type QuestionDifficulty = 'EASY' | 'MEDIUM' | 'HARD'
 
 export interface Question {
   id: number
   title: string
   content?: string | null
-  answer?: string
-  questionType: 'BASIC' | 'EXPERIENCE' | 'DESIGN' | 'ALGORITHM'
-  difficulty: 'EASY' | 'MEDIUM' | 'HARD'
-  ownerType: 'SYSTEM' | 'USER'
+  answer?: string | null
+  questionType: QuestionType
+  difficulty: QuestionDifficulty
+  ownerType: BankOwnerType
   ownerId?: number
   memberOnly?: boolean
   accessible?: boolean
+  tags?: string[]
+  skills?: string[]
   tagList?: string[]
   skillList?: string[]
+  createTime?: string
+  updateTime?: string
 }
 
 export interface QuestionInput {
   title: string
   content: string
   answer?: string
-  questionType?: string
-  difficulty?: string
+  questionType?: QuestionType
+  difficulty?: QuestionDifficulty
+  tags?: string[]
+  skills?: string[]
   tagList?: string[]
   skillList?: string[]
   memberOnly?: boolean
 }
 
+export interface QuestionSearchQuery {
+  current: number
+  pageSize: number
+  searchText?: string
+  title?: string
+  content?: string
+  tags?: string[]
+  questionBankId?: number
+  questionType?: QuestionType
+  difficulty?: QuestionDifficulty
+}
+
+export type ImportTaskStatus =
+  | 'PENDING'
+  | 'EXTRACTING'
+  | 'PARSING'
+  | 'PERSISTING'
+  | 'INDEXING'
+  | 'SUCCESS'
+  | 'PARTIAL_SUCCESS'
+  | 'FAILED'
+
 export interface ImportTask {
   id: number
-  status: string
+  questionBankId?: number
+  originalFilename?: string
+  fileHash?: string
+  status: ImportTaskStatus | string
   totalCount?: number
   successCount?: number
   failedCount?: number
   errorSummary?: string
   warningsJson?: string
+  modelName?: string
+  promptVersion?: string
+  llmCallCount?: number
+  createdAt?: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+export type InterviewStatus = 'CREATED' | 'IN_PROGRESS' | 'COMPLETED' | 'TERMINATED' | 'INTERRUPTED' | 'FAILED'
+
+export interface InterviewCreateInput {
+  jd: string
+  resume: string
+  selectedBankIds: number[]
+}
+
+export interface InterviewSession {
+  id: number
+  status: InterviewStatus | string
+  position?: string
+  errorCode?: string
+  createdAt: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+export interface InterviewQuestionSnapshot {
+  id: number
+  questionNo: number
+  questionSnapshot: string
+  answer?: string
+  score?: number
+  scoreStatus: string
+  feedback?: string
+}
+
+export interface InterviewHistoryItem {
+  id: number
+  position?: string
+  status: InterviewStatus | string
+  overallScore?: number
+  overallLevel?: string
+  questionCount?: number
+  errorCode?: string
+  createdAt: string
+  finishedAt?: string
+}
+
+export interface InterviewHistoryParams {
+  position?: string
+  status?: string
+  startDate?: string
+  endDate?: string
+  page?: number
+  size?: number
+}
+
+export interface InterviewReport {
+  interviewId: number
+  overallScore: number
+  overallLevel?: string
+  dimensionScore?: Record<string, number>
+  strengths?: string[]
+  weaknesses?: string[]
+  report?: {
+    summary?: string
+    detailed_review?: Array<{
+      question_content?: string
+      comment?: string
+      score?: number
+    }>
+  }
+  reviewPlan?: {
+    weak_areas?: Array<{
+      topic: string
+      score: number
+      priority: string
+    }>
+    study_plan?: Array<{
+      topic: string
+      objective: string
+      actions?: string[]
+      time_estimate?: string
+    }>
+    resources?: Array<{
+      title: string
+      type: string
+      url?: string
+      desc?: string
+    }>
+  }
+  createdAt: string
 }
 
 export interface WeakPoint {
@@ -118,6 +324,38 @@ export interface MembershipOrder {
   channel: 'MOCK' | 'WECHAT' | 'ALIPAY'
   status: 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED'
   createdAt?: string
+}
+
+export interface AdminOperationLog {
+  id: number
+  adminId: number
+  adminAccount: string
+  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT'
+  resourceType: string
+  resourceId?: string
+  description: string
+  requestMethod: string
+  requestPath: string
+  resultStatus: 'SUCCESS' | 'FAILED'
+  errorMessage?: string
+  durationMs: number
+  ipAddress?: string
+  userAgent?: string
+  traceId?: string
+  createdAt: string
+}
+
+export interface AdminOperationLogQuery {
+  current: number
+  pageSize: number
+  keyword?: string
+  adminAccount?: string
+  action?: string
+  resourceType?: string
+  resultStatus?: string
+  resourceId?: string
+  startDate?: string
+  endDate?: string
 }
 
 export interface AdminDashboardOverview {
@@ -188,34 +426,22 @@ export interface AdminDashboardOverview {
   generatedAt: string
 }
 
-export interface AdminOperationLog {
-  id: number
-  adminId: number
-  adminAccount: string
-  action: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT'
-  resourceType: string
-  resourceId?: string
-  description: string
-  requestMethod: string
-  requestPath: string
-  resultStatus: 'SUCCESS' | 'FAILED'
-  errorMessage?: string
-  durationMs: number
-  ipAddress?: string
-  userAgent?: string
-  traceId?: string
-  createdAt: string
-}
+export type InterviewWsClientMessage =
+  | { type: 'start_interview'; interviewId: number }
+  | { type: 'answer'; interviewId: number; content: string }
+  | { type: 'quit_interview'; interviewId: number }
 
-export interface AdminOperationLogQuery {
-  current: number
-  pageSize: number
-  keyword?: string
-  adminAccount?: string
-  action?: string
-  resourceType?: string
-  resultStatus?: string
-  resourceId?: string
-  startDate?: string
-  endDate?: string
+export interface InterviewWsServerMessage {
+  type: 'connected' | 'stage_change' | 'question' | 'score' | 'report' | 'review_plan' | 'error' | 'interview_complete' | string
+  interviewId?: number
+  stage?: string
+  message?: string
+  current?: number
+  total?: number
+  question_num?: number
+  content?: string
+  score?: number
+  feedback?: string
+  key_points_hit?: string[]
+  key_points_missed?: string[]
 }

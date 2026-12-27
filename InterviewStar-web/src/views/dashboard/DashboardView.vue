@@ -1,0 +1,602 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  GlassActionButton,
+  GlassBadge,
+  GlassButton,
+  GlassCard,
+  GlassDateReel,
+  GlassDialog,
+  GlassInput,
+  GlassSlider,
+  toast,
+} from '@thegw/liquidglass-vue'
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  Crown,
+  Flame,
+  Lock,
+  Mic,
+  Sparkles,
+  Target,
+  TrendingUp,
+} from 'lucide-vue-next'
+import { addSignIn, getSignInDays } from '@/api/auth'
+import { listInterviewHistory } from '@/api/interviews'
+import { getMembershipStatus } from '@/api/membership'
+import { listBanks } from '@/api/questions'
+import { getWeakPoints } from '@/api/reports'
+import type {
+  InterviewHistoryItem,
+  MembershipStatus,
+  QuestionBank,
+  WeakPoint,
+} from '@/api/types'
+import QuotaRingSvg from '@/components/charts/QuotaRingSvg.vue'
+import ScoreTrendSvg, { type ScorePoint } from '@/components/charts/ScoreTrendSvg.vue'
+import { useAppearanceStore } from '@/stores/appearance'
+import { useAuthStore } from '@/stores/auth'
+import { usePracticeLocalStore } from '@/stores/practiceLocal'
+
+const router = useRouter()
+const auth = useAuthStore()
+const appearance = useAppearanceStore()
+const practiceLocal = usePracticeLocalStore()
+
+const currentYear = new Date().getFullYear()
+const loading = ref(true)
+const membership = ref<MembershipStatus | null>(null)
+const signInDays = ref<number[]>([])
+const recentInterviews = ref<InterviewHistoryItem[]>([])
+const weakPoints = ref<WeakPoint[]>([])
+const officialBanks = ref<QuestionBank[]>([])
+
+// E2 求职冲刺目标弹窗状态
+const targetDialogOpen = ref(false)
+const draftTargetRole = ref('')
+const draftTargetDate = ref<string | null>(null)
+const draftDailyGoal = ref(5)
+
+function getTodayDayOfYear(): number {
+  const now = new Date()
+  const start = new Date(now.getFullYear(), 0, 0)
+  return Math.floor((now.getTime() - start.getTime()) / 86_400_000)
+}
+
+const todaySigned = computed(() => signInDays.value.includes(getTodayDayOfYear()))
+
+const greetingText = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 12) return '早上好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+})
+
+const topWeakPoints = computed(() =>
+  [...weakPoints.value].sort((a, b) => a.latestScore - b.latestScore).slice(0, 4),
+)
+
+const scorePoints = computed<ScorePoint[]>(() =>
+  [...recentInterviews.value]
+    .filter((item) => typeof item.overallScore === 'number')
+    .slice(0, 6)
+    .reverse()
+    .map((item) => ({
+      id: item.id,
+      label: item.createdAt ? item.createdAt.slice(5, 10) : `#${item.id}`,
+      score: Number(item.overallScore ?? 0),
+    })),
+)
+
+const daysUntilTarget = computed(() => {
+  const targetStr = practiceLocal.bucket.target.targetDate
+  if (!targetStr) return null
+  const diff = Date.parse(targetStr) - Date.now()
+  return Math.max(0, Math.ceil(diff / 86_400_000))
+})
+
+const masteredCount = computed(
+  () => Object.values(practiceLocal.bucket.mastery).filter((lvl) => lvl === 'mastered').length,
+)
+
+const planTasks = computed(() => [
+  {
+    id: 'signin',
+    done: todaySigned.value,
+    title: '完成今日求职打卡',
+    hint: todaySigned.value ? `今年已累计 ${signInDays.value.length} 天` : '点击卡片一键签到',
+    action: () => router.push('/profile'),
+  },
+  {
+    id: 'weak',
+    done: topWeakPoints.value.length === 0,
+    title: topWeakPoints.value[0]
+      ? `强化薄弱知识点：${topWeakPoints.value[0].topic}`
+      : '保持题库日常刷题节奏',
+    hint: topWeakPoints.value[0]
+      ? `最近得分 ${Math.round(topWeakPoints.value[0].latestScore)} 分 · 建议优先复盘`
+      : `每日目标 ${practiceLocal.bucket.target.dailyGoal} 题`,
+    action: () => router.push('/banks'),
+  },
+  {
+    id: 'interview',
+    done: recentInterviews.value.length > 0,
+    title: '完成 1 场全流程 AI 模拟面试',
+    hint: membership.value?.unlimited
+      ? '管理员不限次数'
+      : `本月剩余 ${membership.value?.monthlyInterviewRemaining ?? 0} 次额度`,
+    action: () => router.push('/interviews/new'),
+  },
+])
+
+function formatDateShort(iso?: string): string {
+  if (!iso) return '未开通'
+  return iso.slice(0, 10)
+}
+
+function statusLabel(status: string): string {
+  const map: Record<string, string> = {
+    COMPLETED: '已完成',
+    TERMINATED: '已提前终止',
+    INTERRUPTED: '已中断',
+    IN_PROGRESS: '进行中',
+    CREATED: '待开始',
+    FAILED: '异常',
+  }
+  return map[status] ?? status
+}
+
+async function loadDashboard() {
+  loading.value = true
+  const [memRes, signRes, historyRes, weakRes, bankRes] = await Promise.allSettled([
+    getMembershipStatus(),
+    getSignInDays(currentYear),
+    listInterviewHistory({ page: 1, size: 6 }),
+    getWeakPoints(),
+    listBanks('OFFICIAL', '', 1, 6),
+  ])
+
+  if (memRes.status === 'fulfilled') membership.value = memRes.value
+  if (signRes.status === 'fulfilled') signInDays.value = signRes.value
+  if (historyRes.status === 'fulfilled') recentInterviews.value = historyRes.value.records ?? []
+  if (weakRes.status === 'fulfilled') weakPoints.value = weakRes.value ?? []
+  if (bankRes.status === 'fulfilled') officialBanks.value = bankRes.value.records ?? []
+  loading.value = false
+}
+
+async function handleSignIn() {
+  await addSignIn()
+  const today = getTodayDayOfYear()
+  if (!signInDays.value.includes(today)) {
+    signInDays.value = [...signInDays.value, today]
+  }
+  toast({
+    title: '今日打卡成功',
+    description: `${currentYear} 年累计打卡已更新为 ${signInDays.value.length} 天。`,
+    type: 'success',
+  })
+}
+
+function openTargetEditor() {
+  draftTargetRole.value = practiceLocal.bucket.target.targetRole
+  draftTargetDate.value = practiceLocal.bucket.target.targetDate
+  draftDailyGoal.value = practiceLocal.bucket.target.dailyGoal
+  targetDialogOpen.value = true
+}
+
+function saveTargetPlan() {
+  practiceLocal.updateStudyTarget({
+    targetRole: draftTargetRole.value.trim() || 'Java / AI 后端工程师',
+    targetDate: draftTargetDate.value || practiceLocal.bucket.target.targetDate,
+    dailyGoal: draftDailyGoal.value,
+  })
+  targetDialogOpen.value = false
+  toast({
+    title: '求职冲刺目标已更新',
+    description: '已保存在本地工作台，后续将平滑同步至后端学习计划接口。',
+    type: 'success',
+  })
+}
+
+onMounted(() => {
+  void loadDashboard()
+})
+</script>
+
+<template>
+  <div class="space-y-6">
+    <!-- 顶部 Bento 三联核心卡片（关闭 swell 膨胀，保持清晰间距避免相邻卡片粘连） -->
+    <section class="grid gap-6 lg:grid-cols-3">
+      <!-- 1. 欢迎与今日打卡 -->
+      <GlassCard
+        :tint="appearance.cardTint"
+        :blur="appearance.cardBlur"
+        except="[data-glass-host]"
+        class="flex flex-col justify-between gap-4 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--is-accent-primary)]">
+              <Sparkles :size="14" aria-hidden="true" />
+              {{ greetingText }}，求职冲刺中
+            </span>
+            <GlassBadge
+              :text="auth.isAdmin ? 'ADMIN' : membership?.memberActive ? 'VIP 有效' : '免费版'"
+              :speed="0.25"
+              :class="
+                auth.isAdmin
+                  ? 'bg-sky-700 text-white'
+                  : membership?.memberActive
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-slate-600 text-white'
+              "
+            />
+          </div>
+
+          <h1 class="m-0 font-display text-2xl font-extrabold tracking-tight" data-testid="dashboard-greeting">
+            {{ auth.displayName }}
+          </h1>
+
+          <p class="m-0 text-xs leading-relaxed text-[var(--is-text-secondary)]">
+            {{ currentYear }} 年累计打卡
+            <strong class="font-display text-sm text-[var(--is-accent-primary)] tabular-nums">
+              {{ signInDays.length }}
+            </strong>
+            天 · 本地已标记掌握
+            <strong class="font-display text-sm text-[var(--is-accent-teal)] tabular-nums">
+              {{ masteredCount }}
+            </strong>
+            题
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <GlassActionButton
+            size="md"
+            :label="todaySigned ? '今日已完成打卡' : '立即每日打卡'"
+            pending-label="记录打卡中…"
+            success-label="打卡成功"
+            retry-label="重试打卡"
+            :disabled="todaySigned"
+            :action="handleSignIn"
+            data-testid="dashboard-signin-btn"
+          />
+
+          <GlassButton size="md" @click="router.push('/profile')">
+            热力图
+          </GlassButton>
+        </div>
+      </GlassCard>
+
+      <!-- 2. 本月 AI 面试额度环形卡 -->
+      <GlassCard
+        :tint="appearance.cardTint"
+        :blur="appearance.cardBlur"
+        except="[data-glass-host]"
+        class="flex items-center justify-between gap-4 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="space-y-2.5">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-[var(--is-accent-cyan)]">
+            <Mic :size="14" aria-hidden="true" />
+            <span>本月 AI 面试额度</span>
+          </div>
+
+          <div class="space-y-1">
+            <p class="m-0 text-sm font-bold" data-testid="dashboard-quota-summary">
+              <template v-if="membership?.unlimited">管理员尊享不限次</template>
+              <template v-else-if="membership">
+                已用 {{ membership.monthlyInterviewUsed }} / {{ membership.monthlyInterviewLimit }} 次
+              </template>
+              <template v-else>{{ loading ? '同步额度中…' : '暂未获取额度' }}</template>
+            </p>
+            <p class="m-0 text-xs text-[var(--is-text-muted)]">
+              会员到期：{{ formatDateShort(membership?.memberExpireAt) }}
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <GlassButton
+              size="sm"
+              material="tinted"
+              class="bg-[var(--is-accent-primary)] text-white"
+              @click="router.push('/interviews/new')"
+            >
+              开启 AI 面试
+              <template #icon><ArrowRight :size="14" aria-hidden="true" /></template>
+            </GlassButton>
+            <GlassButton
+              v-if="membership && !membership.unlimited && membership.monthlyInterviewRemaining <= 0"
+              size="sm"
+              icon-position="start"
+              @click="router.push('/membership')"
+            >
+              <template #icon><Crown :size="14" aria-hidden="true" /></template>
+              升级会员
+            </GlassButton>
+          </div>
+        </div>
+
+        <QuotaRingSvg
+          :used="membership?.monthlyInterviewUsed ?? 0"
+          :limit="membership?.monthlyInterviewLimit ?? 1"
+          :unlimited="membership?.unlimited ?? false"
+        />
+      </GlassCard>
+
+      <!-- 3. 近 30 天薄弱点预警卡 -->
+      <GlassCard
+        :tint="appearance.cardTint"
+        :blur="appearance.cardBlur"
+        except="[data-glass-host]"
+        class="flex flex-col justify-between gap-3.5 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--is-accent-coral)]">
+            <AlertTriangle :size="14" aria-hidden="true" />
+            近 30 天高频薄弱点
+          </span>
+          <span class="text-xs text-[var(--is-text-muted)] tabular-nums">
+            共 {{ weakPoints.length }} 项
+          </span>
+        </div>
+
+        <div v-if="topWeakPoints.length" class="space-y-2">
+          <button
+            v-for="wp in topWeakPoints"
+            :key="wp.id"
+            type="button"
+            class="flex w-full items-center justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-bg-elevated)] px-3 py-2 text-left transition-colors hover:border-[var(--is-accent-primary)]"
+            @click="router.push({ path: '/banks', query: { keyword: wp.topic } })"
+          >
+            <span class="truncate text-xs font-semibold">{{ wp.topic }}</span>
+            <span class="ml-2 shrink-0 text-xs font-bold text-[var(--is-accent-coral)] tabular-nums">
+              {{ Math.round(wp.latestScore) }} 分
+            </span>
+          </button>
+        </div>
+        <p v-else class="m-0 py-3 text-xs text-[var(--is-text-muted)]">
+          暂无薄弱点记录。完成一场模拟面试后，系统会自动汇总待强化的核心考点。
+        </p>
+
+        <GlassButton size="sm" @click="router.push('/profile')">
+          查看完整薄弱点档案
+          <template #icon><ArrowRight :size="14" aria-hidden="true" /></template>
+        </GlassButton>
+      </GlassCard>
+    </section>
+
+    <!-- 中行：左面试得分趋势与记录 + 右求职冲刺计划（E2 前端扩展） -->
+    <section class="grid gap-6 lg:grid-cols-[1.28fr_0.72fr]">
+      <GlassCard
+        :tint="appearance.cardTint"
+        :blur="appearance.cardBlur"
+        except="[data-glass-host]"
+        class="space-y-5 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <TrendingUp :size="18" class="text-[var(--is-accent-primary)]" aria-hidden="true" />
+            <h2 class="m-0 text-base font-bold">近期模拟面试趋势</h2>
+          </div>
+          <GlassButton size="sm" @click="router.push('/interviews')">
+            全部面试档案
+            <template #icon><ArrowRight :size="14" aria-hidden="true" /></template>
+          </GlassButton>
+        </div>
+
+        <ScoreTrendSvg :points="scorePoints" />
+
+        <div v-if="recentInterviews.length" class="grid gap-2.5 sm:grid-cols-2">
+          <button
+            v-for="item in recentInterviews.slice(0, 4)"
+            :key="item.id"
+            type="button"
+            class="flex items-center justify-between gap-3 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-bg-elevated)] p-3.5 text-left transition-colors hover:border-[var(--is-accent-primary)]"
+            @click="
+              router.push(
+                item.status === 'COMPLETED' || item.status === 'TERMINATED'
+                  ? `/interviews/${item.id}/report`
+                  : `/interviews/${item.id}`,
+              )
+            "
+          >
+            <div class="min-w-0">
+              <div class="truncate text-sm font-semibold">
+                {{ item.position || `模拟面试 #${item.id}` }}
+              </div>
+              <div class="mt-0.5 text-xs text-[var(--is-text-muted)]">
+                {{ statusLabel(item.status) }} · {{ item.createdAt?.slice(0, 10) }}
+              </div>
+            </div>
+            <div class="shrink-0 text-right">
+              <strong class="font-display text-lg font-extrabold text-[var(--is-accent-primary)] tabular-nums">
+                {{ typeof item.overallScore === 'number' ? Math.round(item.overallScore) : '—' }}
+              </strong>
+              <span class="block text-[11px] text-[var(--is-text-muted)]">
+                {{ item.overallLevel || '待出分' }}
+              </span>
+            </div>
+          </button>
+        </div>
+      </GlassCard>
+
+      <!-- E2 前端先行扩展：求职冲刺看板 -->
+      <GlassCard
+        :tint="appearance.cardTint"
+        :blur="appearance.cardBlur"
+        except="[data-glass-host]"
+        class="flex flex-col justify-between gap-4 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <Target :size="18" class="text-[var(--is-accent-teal)]" aria-hidden="true" />
+              <h2 class="m-0 text-base font-bold">求职冲刺计划</h2>
+            </div>
+            <GlassBadge text="本地记录" :speed="0.25" class="bg-teal-700 text-white" />
+          </div>
+
+          <div
+            class="flex items-center justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-bg-elevated)] p-4"
+          >
+            <div>
+              <div class="text-xs text-[var(--is-text-muted)]">目标岗位</div>
+              <div class="mt-0.5 text-sm font-bold" data-testid="study-target-role">
+                {{ practiceLocal.bucket.target.targetRole }}
+              </div>
+              <div class="mt-1 text-xs text-[var(--is-text-secondary)]">
+                每日计划 {{ practiceLocal.bucket.target.dailyGoal }} 题 · 目标日期
+                {{ practiceLocal.bucket.target.targetDate }}
+              </div>
+            </div>
+            <div class="text-right">
+              <strong class="font-display text-2xl font-extrabold text-[var(--is-accent-teal)] tabular-nums">
+                {{ daysUntilTarget ?? '—' }}
+              </strong>
+              <span class="block text-[11px] text-[var(--is-text-muted)]">冲刺倒计时(天)</span>
+            </div>
+          </div>
+
+          <ul class="m-0 list-none space-y-2 p-0">
+            <li v-for="task in planTasks" :key="task.id">
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-3 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-3.5 py-2.5 text-left transition-colors hover:border-[var(--is-accent-primary)]"
+                @click="task.action()"
+              >
+                <div class="min-w-0">
+                  <div
+                    class="truncate text-xs font-semibold"
+                    :class="task.done ? 'text-[var(--is-accent-success)]' : ''"
+                  >
+                    {{ task.done ? '✓ ' : '○ ' }}{{ task.title }}
+                  </div>
+                  <div class="mt-0.5 truncate text-[11px] text-[var(--is-text-muted)]">
+                    {{ task.hint }}
+                  </div>
+                </div>
+                <Flame
+                  :size="14"
+                  class="shrink-0"
+                  :class="task.done ? 'text-[var(--is-accent-success)]' : 'text-[var(--is-text-muted)]'"
+                  aria-hidden="true"
+                />
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <GlassButton size="sm" data-testid="edit-target-btn" @click="openTargetEditor">
+          调整目标岗位与日期
+        </GlassButton>
+      </GlassCard>
+    </section>
+
+    <!-- 底行：官方精选题库速览 -->
+    <GlassCard
+      :tint="appearance.cardTint"
+      :blur="appearance.cardBlur"
+      except="[data-glass-host]"
+      class="space-y-4 rounded-3xl p-5 sm:p-6"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <BookOpen :size="18" class="text-[var(--is-accent-primary)]" aria-hidden="true" />
+          <h2 class="m-0 text-base font-bold">官方精选题库速览</h2>
+        </div>
+        <div class="flex gap-2.5">
+          <GlassButton size="sm" @click="router.push('/my/banks')">我的题库</GlassButton>
+          <GlassButton size="sm" @click="router.push('/banks')">
+            全部题库
+            <template #icon><ArrowRight :size="14" aria-hidden="true" /></template>
+          </GlassButton>
+        </div>
+      </div>
+
+      <div v-if="officialBanks.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <button
+          v-for="item in officialBanks"
+          :key="item.id"
+          type="button"
+          class="flex min-h-34 cursor-pointer flex-col justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] p-4 text-left text-[var(--is-text-primary)] transition-colors hover:border-[var(--is-accent-primary)]"
+          @click="router.push(`/banks/${item.id}`)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-[var(--is-accent-primary)]">官方题库</span>
+            <span
+              v-if="item.memberOnly"
+              class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-300"
+            >
+              <Lock v-if="item.accessible === false" :size="11" aria-hidden="true" />
+              VIP 专享
+            </span>
+          </div>
+          <div class="space-y-1">
+            <div class="truncate text-sm font-bold">{{ item.title }}</div>
+            <p class="m-0 line-clamp-2 text-xs text-[var(--is-text-secondary)]">
+              {{ item.description || '点击进入查看题库详情并开始沉浸刷题。' }}
+            </p>
+          </div>
+        </button>
+      </div>
+      <p v-else class="m-0 py-6 text-center text-xs text-[var(--is-text-muted)]">
+        {{ loading ? '正在加载官方题库…' : '暂无可见官方题库，可在“我的题库”上传个人资料生成专属题库。' }}
+      </p>
+    </GlassCard>
+
+    <!-- E2 冲刺目标设置弹窗 -->
+    <GlassDialog
+      v-model="targetDialogOpen"
+      title="调整求职冲刺目标"
+      description="该目标当前保存在浏览器本地，方便每日自驱打卡与复习计划编排。"
+      confirm-label="关闭"
+      :tint="appearance.cardTint"
+      :blur="appearance.cardBlur"
+    >
+      <div class="space-y-4 py-2">
+        <GlassInput
+          v-model="draftTargetRole"
+          label="目标岗位方向"
+          placeholder="例如：Java 高并发后端 / 前端架构实习生"
+          clearable
+        />
+        <div class="space-y-1.5">
+          <span class="block text-xs font-semibold text-[var(--is-text-secondary)]">目标面试日期</span>
+          <GlassDateReel
+            v-model="draftTargetDate"
+            label="目标面试日期"
+            mode="date"
+            :start-year="currentYear"
+            :end-year="currentYear + 2"
+          />
+        </div>
+        <GlassSlider
+          v-model="draftDailyGoal"
+          label="每日刷题目标（道）"
+          :min="1"
+          :max="30"
+          :step="1"
+          show-value
+          :theme="appearance.theme"
+        />
+      </div>
+      <template #actions>
+        <div class="flex justify-end gap-2">
+          <GlassButton size="sm" @click="targetDialogOpen = false">取消</GlassButton>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            class="bg-[var(--is-accent-primary)] text-white"
+            data-testid="save-target-btn"
+            @click="saveTargetPlan"
+          >
+            保存目标
+          </GlassButton>
+        </div>
+      </template>
+    </GlassDialog>
+  </div>
+</template>

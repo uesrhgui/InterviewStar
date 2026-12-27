@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import DashboardView from '@/views/dashboard/DashboardView.vue'
+import ProfileView from '@/views/profile/ProfileView.vue'
+import SignInHeatmapSvg from '@/components/charts/SignInHeatmapSvg.vue'
+import { createAppRouter } from '@/router'
+import { useAuthStore } from '@/stores/auth'
+
+function okJson(data: unknown) {
+  return new Response(JSON.stringify({ code: 0, message: 'ok', data }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('F2: 成长工作台与个人中心', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('DashboardView 并行聚合额度、打卡、薄弱点、历史与官方题库并展示 E2 求职计划', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('token-u', {
+      id: 9,
+      userName: '后端冲刺生',
+      userRole: 'USER',
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/membership/me')) {
+        return okJson({
+          memberActive: true,
+          memberExpireAt: '2027-01-25T10:00:00Z',
+          usageMonth: '2026-12-01',
+          monthlyInterviewUsed: 1,
+          monthlyInterviewLimit: 3,
+          monthlyInterviewRemaining: 2,
+          memberMonthlyInterviews: 3,
+          unlimited: false,
+          planCode: 'monthly',
+          planName: '面试会员',
+          priceFen: 1990,
+          durationDays: 30,
+          mockPaymentEnabled: true,
+        })
+      }
+      if (url.includes('/user/get/sign_in')) {
+        return okJson([10, 11, 12])
+      }
+      if (url.includes('/interviews')) {
+        return okJson({
+          records: [
+            {
+              id: 101,
+              position: 'Java 高并发后端',
+              status: 'COMPLETED',
+              overallScore: 86,
+              overallLevel: '优秀',
+              createdAt: '2026-12-26T10:00:00Z',
+            },
+          ],
+          total: 1,
+          current: 1,
+          size: 6,
+        })
+      }
+      if (url.includes('/users/me/weak-points')) {
+        return okJson([
+          {
+            id: 1,
+            topic: 'Redis 缓存穿透与击穿',
+            latestScore: 58,
+            hitCount: 3,
+            wrongCount: 2,
+            lastSeen: '2026-12-26',
+          },
+        ])
+      }
+      if (url.includes('/question-banks')) {
+        return okJson({
+          records: [
+            {
+              id: 5,
+              title: 'Java 核心八股与并发进阶',
+              description: '涵盖 JVM、JUC 与分布式锁高频考点',
+              ownerType: 'SYSTEM',
+              visibility: 'PUBLIC',
+              status: 'READY',
+              memberOnly: true,
+              accessible: true,
+            },
+          ],
+          total: 1,
+          current: 1,
+          size: 6,
+        })
+      }
+      return okJson(true)
+    })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(DashboardView, {
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="dashboard-greeting"]').text()).toContain('后端冲刺生')
+    expect(wrapper.get('[data-testid="dashboard-quota-summary"]').text()).toContain('已用 1 / 3 次')
+    expect(wrapper.text()).toContain('Redis 缓存穿透与击穿')
+    expect(wrapper.text()).toContain('Java 高并发后端')
+    expect(wrapper.text()).toContain('Java 核心八股与并发进阶')
+    expect(wrapper.get('[data-testid="study-target-role"]').text()).toContain('Java / AI 后端工程师')
+
+    wrapper.unmount()
+  })
+
+  it('ProfileView 对接 /user/edit 保存完整资料并正确渲染年度签到热力图', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('token-u', {
+      id: 9,
+      userName: '原昵称',
+      userRole: 'USER',
+      email: 'old@example.com',
+      expertiseDirection: 'Java',
+    })
+
+    const editPayloads: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/user/edit')) {
+        editPayloads.push(JSON.parse(String(init?.body || '{}')))
+        return okJson(true)
+      }
+      if (url.endsWith('/user/get/login')) {
+        return okJson({
+          id: 9,
+          userName: '新昵称',
+          userRole: 'USER',
+          email: 'old@example.com',
+          expertiseDirection: 'Java',
+        })
+      }
+      if (url.includes('/user/get/sign_in')) {
+        return okJson([1, 2, 3, 5])
+      }
+      if (url.includes('/users/me/weak-points')) {
+        return okJson([])
+      }
+      return okJson(true)
+    })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/profile')
+    await router.isReady()
+
+    const wrapper = mount(ProfileView, {
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+
+    const saveBtn = wrapper.get('[data-testid="save-profile-btn"]')
+    await saveBtn.trigger('click')
+    await flushPromises()
+
+    expect(editPayloads.length).toBe(1)
+    expect(editPayloads[0]).toMatchObject({
+      email: 'old@example.com',
+      expertiseDirection: 'Java',
+    })
+
+    const heatmap = mount(SignInHeatmapSvg, {
+      props: {
+        year: 2026,
+        signedDays: [1, 2, 3, 10, 11],
+      },
+    })
+    expect(heatmap.text()).toContain('5')
+    expect(heatmap.text()).toContain('最长连续')
+    expect(heatmap.text()).toContain('3')
+    expect(heatmap.findAll('rect').length).toBe(365)
+
+    heatmap.unmount()
+    wrapper.unmount()
+  })
+})

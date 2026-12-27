@@ -1,30 +1,62 @@
-/**
- * @author: 公众号：IT杨秀才
- * @doc:后端，AI Agent知识进阶，后端、AI大模型、场景题面试大全：https://golangstar.cn/
- */
+import { apiRequest, queryString } from './client'
+import type {
+  LoginUser,
+  UserEditInput,
+  UserPasswordUpdateInput,
+  UserUpdateMyInput,
+} from './types'
 
-const API_BASE = '/api'
-
-interface AuthResponse {
-  token?: string
-  username?: string
-  error?: string
+export async function login(userAccount: string, userPassword: string): Promise<LoginUser> {
+  return apiRequest<LoginUser>('/user/login', {
+    method: 'POST',
+    body: JSON.stringify({ userAccount, userPassword }),
+  })
 }
 
-export async function register(username: string, password: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/register`, {
+export async function register(
+  userAccount: string,
+  userPassword: string,
+  checkPassword: string,
+): Promise<number> {
+  return apiRequest<number>('/user/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ userAccount, userPassword, checkPassword }),
   })
-  return res.json()
 }
 
-export async function login(username: string, password: string): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/login`, {
+export async function logout(): Promise<boolean> {
+  return apiRequest<boolean>('/user/logout', { method: 'POST' })
+}
+
+export async function getCurrentUser(): Promise<LoginUser> {
+  return apiRequest<LoginUser>('/user/get/login')
+}
+
+export async function updateMyProfile(payload: UserUpdateMyInput): Promise<boolean> {
+  return apiRequest<boolean>('/user/update/my', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(payload),
   })
-  return res.json()
+}
+
+export async function editCurrentUser(payload: UserEditInput): Promise<boolean> {
+  return apiRequest<boolean>('/user/edit', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function updateMyPassword(payload: UserPasswordUpdateInput): Promise<boolean> {
+  return apiRequest<boolean>('/user/update/password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function addSignIn(): Promise<boolean> {
+  return apiRequest<boolean>('/user/add/sign_in', { method: 'POST' })
+}
+
+export async function getSignInDays(year?: number): Promise<number[]> {
+  return apiRequest<number[]>(`/user/get/sign_in${queryString({ year })}`)
 }

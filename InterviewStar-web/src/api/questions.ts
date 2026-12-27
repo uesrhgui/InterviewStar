@@ -1,63 +1,125 @@
 import { apiRequest, queryString } from './client'
-import type { ImportTask, Page, Question, QuestionBank, QuestionInput } from './types'
+import type {
+  BankScope,
+  ImportTask,
+  Page,
+  Question,
+  QuestionBank,
+  QuestionBankCreateInput,
+  QuestionBankUpdateInput,
+  QuestionInput,
+  QuestionSearchQuery,
+} from './types'
 
-export async function listBanks(scope: 'OFFICIAL' | 'MINE', keyword = '', page = 1, size = 20) {
-  return apiRequest<Page<QuestionBank>>(`/question-banks${queryString({ scope, keyword, page, size })}`)
+export async function listBanks(
+  scope: BankScope,
+  keyword = '',
+  page = 1,
+  size = 20,
+): Promise<Page<QuestionBank>> {
+  return apiRequest<Page<QuestionBank>>(
+    `/question-banks${queryString({ scope, keyword, page, size })}`,
+  )
 }
 
-export async function getBank(id: number) {
+export async function getBank(id: number): Promise<QuestionBank> {
   return apiRequest<QuestionBank>(`/questionBank/get/vo${queryString({ id })}`)
 }
 
 export async function createBank(
-  payload: { title: string; description?: string; memberOnly?: boolean },
+  payload: QuestionBankCreateInput,
   official = false,
-) {
+): Promise<number> {
   return apiRequest<number>(official ? '/questionBank/add' : '/question-banks', {
     method: 'POST',
     body: JSON.stringify(payload),
   })
 }
 
-export async function updateBank(id: number, payload: Partial<QuestionBank>) {
-  return apiRequest<boolean>(`/question-banks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export async function updateBank(
+  id: number,
+  payload: QuestionBankUpdateInput,
+): Promise<boolean> {
+  return apiRequest<boolean>(`/question-banks/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
 }
 
-export async function deleteBank(id: number) {
+export async function deleteBank(id: number): Promise<boolean> {
   return apiRequest<boolean>(`/question-banks/${id}`, { method: 'DELETE' })
 }
 
-export async function listBankQuestions(bankId: number, page = 1, size = 50, keyword = '') {
-  return apiRequest<Page<Question>>(`/question-banks/${bankId}/questions${queryString({ page, size, keyword })}`)
+export async function listBankQuestions(
+  bankId: number,
+  page = 1,
+  size = 50,
+  keyword = '',
+): Promise<Page<Question>> {
+  return apiRequest<Page<Question>>(
+    `/question-banks/${bankId}/questions${queryString({ page, size, keyword })}`,
+  )
 }
 
-export async function getQuestion(id: number) {
+export async function searchAccessibleQuestions(
+  query: QuestionSearchQuery,
+): Promise<Page<Question>> {
+  return apiRequest<Page<Question>>('/question/search/page/vo', {
+    method: 'POST',
+    body: JSON.stringify(query),
+  })
+}
+
+export async function getQuestion(id: number): Promise<Question> {
   return apiRequest<Question>(`/question/get/vo${queryString({ id })}`)
 }
 
-export async function createQuestion(bankId: number, payload: QuestionInput, official = false) {
-  const path = official ? `/admin/question-banks/${bankId}/questions` : `/question-banks/${bankId}/questions`
-  return apiRequest<number>(path, { method: 'POST', body: JSON.stringify(payload) })
+export async function createQuestion(
+  bankId: number,
+  payload: QuestionInput,
+  official = false,
+): Promise<number> {
+  const path = official
+    ? `/admin/question-banks/${bankId}/questions`
+    : `/question-banks/${bankId}/questions`
+  return apiRequest<number>(path, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }
 
-export async function updateQuestion(id: number, payload: QuestionInput) {
-  return apiRequest<boolean>(`/questions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) })
+export async function updateQuestion(id: number, payload: QuestionInput): Promise<boolean> {
+  return apiRequest<boolean>(`/questions/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
 }
 
-export async function deleteQuestion(id: number) {
+export async function deleteQuestion(id: number): Promise<boolean> {
   return apiRequest<boolean>(`/questions/${id}`, { method: 'DELETE' })
 }
 
-export async function uploadQuestions(bankId: number, file: File) {
+export async function batchDeleteQuestions(questionIdList: number[]): Promise<boolean> {
+  return apiRequest<boolean>('/question/delete/batch', {
+    method: 'POST',
+    body: JSON.stringify({ questionIdList }),
+  })
+}
+
+export async function uploadQuestions(
+  bankId: number,
+  file: File,
+  idempotencyKey = crypto.randomUUID(),
+): Promise<ImportTask> {
   const body = new FormData()
   body.append('file', file)
   return apiRequest<ImportTask>(`/question-banks/${bankId}/imports`, {
     method: 'POST',
     body,
-    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    headers: { 'Idempotency-Key': idempotencyKey },
   })
 }
 
-export async function getImportTask(taskId: number) {
+export async function getImportTask(taskId: number): Promise<ImportTask> {
   return apiRequest<ImportTask>(`/imports/${taskId}`)
 }

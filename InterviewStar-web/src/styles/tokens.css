@@ -1,0 +1,103 @@
+:root,
+html[data-theme='light'] {
+  color-scheme: light;
+  --is-bg-base: #eef4fb;
+  --is-bg-elevated: rgba(255, 255, 255, 0.72);
+  --is-surface-paper: rgba(255, 255, 255, 0.84);
+  --is-border-subtle: rgba(15, 23, 42, 0.09);
+  --is-border-highlight: rgba(255, 255, 255, 0.78);
+
+  --is-text-primary: #0d172a;
+  --is-text-secondary: #3e506c;
+  --is-text-muted: #64748b;
+
+  --is-accent-primary: #1463df;
+  --is-accent-cyan: #0b99b8;
+  --is-accent-teal: #0d9488;
+  --is-accent-coral: #e56b4e;
+  --is-accent-amber: #d97706;
+  --is-accent-danger: #dc2626;
+  --is-accent-success: #059669;
+
+  --is-orb-1: #93c8ff;
+  --is-orb-2: #9be8df;
+  --is-orb-3: #ffd6be;
+  --is-orb-4: #b8d4ff;
+
+  --is-font-display: 'Plus Jakarta Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --is-font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --is-font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Monaco, Consolas, monospace;
+
+  --is-radius-card: 24px;
+  --is-radius-pill: 999px;
+  --is-header-height: 68px;
+  --is-tabbar-safe-space: 108px;
+}
+
+html[data-theme='dark'],
+html.dark {
+  color-scheme: dark;
+  --is-bg-base: #070d19;
+  --is-bg-elevated: rgba(15, 25, 45, 0.68);
+  --is-surface-paper: rgba(13, 22, 40, 0.82);
+  --is-border-subtle: rgba(148, 185, 255, 0.16);
+  --is-border-highlight: rgba(255, 255, 255, 0.14);
+
+  --is-text-primary: #f1f6ff;
+  --is-text-secondary: #b4c6e4;
+  --is-text-muted: #7f95ba;
+
+  --is-accent-primary: #4f96ff;
+  --is-accent-cyan: #31c6e8;
+  --is-accent-teal: #2dd4bf;
+  --is-accent-coral: #fb8569;
+  --is-accent-amber: #fbbf24;
+  --is-accent-danger: #f87171;
+  --is-accent-success: #34d399;
+
+  --is-orb-1: #164496;
+  --is-orb-2: #0d5d6e;
+  --is-orb-3: #5b2e48;
+  --is-orb-4: #1b3a73;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--is-font-sans);
+  background-color: var(--is-bg-base);
+  color: var(--is-text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--is-font-display);
+  letter-spacing: -0.02em;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--is-font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
