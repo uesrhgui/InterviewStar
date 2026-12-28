@@ -16,7 +16,13 @@ import BankDetailView from '@/views/banks/BankDetailView.vue'
 import PracticeView from '@/views/practice/PracticeView.vue'
 import InterviewSetupView from '@/views/interview/InterviewSetupView.vue'
 import InterviewRoomView from '@/views/interview/InterviewRoomView.vue'
-import StagePlaceholderView from '@/views/common/StagePlaceholderView.vue'
+import InterviewHistoryView from '@/views/interview/InterviewHistoryView.vue'
+import ReportView from '@/views/report/ReportView.vue'
+import MembershipView from '@/views/membership/MembershipView.vue'
+import AdminDashboardView from '@/views/admin/AdminDashboardView.vue'
+import AdminBanksView from '@/views/admin/AdminBanksView.vue'
+import AdminUsersView from '@/views/admin/AdminUsersView.vue'
+import AdminAuditLogsView from '@/views/admin/AdminAuditLogsView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -128,31 +134,28 @@ export const appRoutes: RouteRecordRaw[] = [
       {
         path: 'interviews',
         name: 'interview-history',
-        component: StagePlaceholderView,
+        component: InterviewHistoryView,
         meta: {
           title: '面试历史档案',
           phase: 'F5',
-          summary: '时间轴分组、GlassDateReel 日期筛选、左滑导出 Markdown 与删除。',
         },
       },
       {
         path: 'interviews/:id/report',
         name: 'interview-report',
-        component: StagePlaceholderView,
+        component: ReportView,
         meta: {
           title: '深度评估报告',
           phase: 'F5',
-          summary: '综合定级、SVG 六维能力雷达图、优势短板、逐题复盘与个性化复习计划。',
         },
       },
       {
         path: 'membership',
         name: 'membership',
-        component: StagePlaceholderView,
+        component: MembershipView,
         meta: {
           title: '会员权益中心',
           phase: 'F5',
-          summary: '会员有效期、月度面试额度、权益对比与滑动确认模拟支付。',
         },
       },
       {
@@ -178,23 +181,21 @@ export const appRoutes: RouteRecordRaw[] = [
       {
         path: 'dashboard',
         name: 'admin-dashboard',
-        component: StagePlaceholderView,
+        component: AdminDashboardView,
         meta: {
           title: '系统总览大屏',
           phase: 'F6',
           requiresAdmin: true,
-          summary: '用户、内容、面试、会员、导入与审计六大指标域实时聚合看板。',
         },
       },
       {
         path: 'banks',
         name: 'admin-banks',
-        component: StagePlaceholderView,
+        component: AdminBanksView,
         meta: {
           title: '官方题库与题目运营',
           phase: 'F6',
           requiresAdmin: true,
-          summary: '官方题库 CRUD、VIP 专享标记、题目批量维护与 AI 导入监控。',
         },
       },
       {
@@ -204,23 +205,21 @@ export const appRoutes: RouteRecordRaw[] = [
       {
         path: 'users',
         name: 'admin-users',
-        component: StagePlaceholderView,
+        component: AdminUsersView,
         meta: {
           title: '用户管理台',
           phase: 'F6',
           requiresAdmin: true,
-          summary: '多条件筛选、分页查询、角色授权、新增与编辑用户。',
         },
       },
       {
         path: 'audit-logs',
         name: 'admin-audit-logs',
-        component: StagePlaceholderView,
+        component: AdminAuditLogsView,
         meta: {
           title: '操作审计日志',
           phase: 'F6',
           requiresAdmin: true,
-          summary: '多维检索管理员写操作、日期滚轮筛选与 TraceId 详情抽屉。',
         },
       },
     ],

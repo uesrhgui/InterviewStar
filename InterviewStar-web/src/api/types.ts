@@ -292,8 +292,11 @@ export interface InterviewReport {
     summary?: string
     detailed_review?: Array<{
       question_content?: string
+      user_answer?: string
       comment?: string
       score?: number
+      key_points_hit?: string[]
+      key_points_missed?: string[]
     }>
   }
   reviewPlan?: {

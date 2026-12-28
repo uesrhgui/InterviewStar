@@ -18,15 +18,23 @@ if (typeof window !== 'undefined') {
   window.scrollTo = () => {}
 }
 
-if (typeof document !== 'undefined' && !('timeline' in document)) {
-  Object.defineProperty(document, 'timeline', {
-    configurable: true,
-    value: { currentTime: 0 },
-  })
+if (typeof document !== 'undefined') {
+  if (!('timeline' in document)) {
+    Object.defineProperty(document, 'timeline', {
+      configurable: true,
+      value: { currentTime: 0 },
+    })
+  }
+  if (typeof document.getAnimations !== 'function') {
+    document.getAnimations = () => []
+  }
 }
 
 if (typeof Element !== 'undefined') {
   Element.prototype.scrollTo = () => {}
+  if (typeof Element.prototype.getAnimations !== 'function') {
+    Element.prototype.getAnimations = () => []
+  }
   if (typeof Element.prototype.animate !== 'function') {
     Element.prototype.animate = (() => ({
       cancel: () => {},
@@ -71,6 +79,15 @@ Object.defineProperty(globalThis, 'IntersectionObserver', {
 
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext
+}
+
+if (typeof URL !== 'undefined') {
+  if (typeof URL.createObjectURL !== 'function') {
+    URL.createObjectURL = () => 'blob:jsdom-stub'
+  }
+  if (typeof URL.revokeObjectURL !== 'function') {
+    URL.revokeObjectURL = () => {}
+  }
 }
 
 beforeEach(() => {

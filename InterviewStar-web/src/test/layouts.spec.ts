@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
@@ -10,6 +10,24 @@ import { useAuthStore } from '@/stores/auth'
 describe('layouts & common components', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      const isArrayEndpoint =
+        url.includes('/user/get/sign_in') ||
+        url.includes('/users/me/weak-points') ||
+        url.endsWith('/questions')
+      return new Response(
+        JSON.stringify({ code: 0, message: 'ok', data: isArrayEndpoint ? [] : {} }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('C 端常规页展示悬浮顶栏与底部 GlassTabBar，进入沉浸页自动隐藏底栏', async () => {
@@ -30,6 +48,7 @@ describe('layouts & common components', () => {
     const wrapper = mount(App, {
       global: {
         plugins: [pinia, router],
+        stubs: { GlassToaster: true },
       },
     })
 
@@ -62,6 +81,7 @@ describe('layouts & common components', () => {
     const wrapper = mount(App, {
       global: {
         plugins: [pinia, router],
+        stubs: { GlassToaster: true },
       },
     })
 
