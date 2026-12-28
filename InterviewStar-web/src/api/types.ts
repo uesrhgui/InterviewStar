@@ -204,7 +204,18 @@ export interface ImportTask {
   finishedAt?: string
 }
 
-export type InterviewStatus = 'CREATED' | 'IN_PROGRESS' | 'COMPLETED' | 'TERMINATED' | 'INTERRUPTED' | 'FAILED'
+/** 后端 interview_session.status：INIT → PLANNING → INTERVIEWING → EVALUATING → COMPLETED/TERMINATED/INTERRUPTED/FAILED */
+export type InterviewStatus =
+  | 'INIT'
+  | 'CREATED'
+  | 'PLANNING'
+  | 'INTERVIEWING'
+  | 'EVALUATING'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'TERMINATED'
+  | 'INTERRUPTED'
+  | 'FAILED'
 
 export interface InterviewCreateInput {
   jd: string
@@ -214,9 +225,13 @@ export interface InterviewCreateInput {
 
 export interface InterviewSession {
   id: number
+  userId?: number
   status: InterviewStatus | string
   position?: string
+  selectedBankIds?: number[]
   errorCode?: string
+  modelName?: string
+  promptVersion?: string
   createdAt: string
   startedAt?: string
   finishedAt?: string
@@ -225,11 +240,24 @@ export interface InterviewSession {
 export interface InterviewQuestionSnapshot {
   id: number
   questionNo: number
+  sourceQuestionId?: number
+  sourceType?: string
   questionSnapshot: string
+  type?: string
+  difficulty?: string
+  skills?: string[]
   answer?: string
+  userAnswer?: string
   score?: number
   scoreStatus: string
   feedback?: string
+  keyPointsHit?: string[]
+  keyPointsMissed?: string[]
+  followUpQuestion?: string
+  followUpAnswer?: string
+  followUpScore?: number
+  createdAt?: string
+  answeredAt?: string
 }
 
 export interface InterviewHistoryItem {
@@ -444,4 +472,5 @@ export interface InterviewWsServerMessage {
   feedback?: string
   key_points_hit?: string[]
   key_points_missed?: string[]
+  scoreStatus?: string
 }

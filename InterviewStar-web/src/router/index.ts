@@ -14,6 +14,8 @@ import ProfileView from '@/views/profile/ProfileView.vue'
 import BanksView from '@/views/banks/BanksView.vue'
 import BankDetailView from '@/views/banks/BankDetailView.vue'
 import PracticeView from '@/views/practice/PracticeView.vue'
+import InterviewSetupView from '@/views/interview/InterviewSetupView.vue'
+import InterviewRoomView from '@/views/interview/InterviewRoomView.vue'
 import StagePlaceholderView from '@/views/common/StagePlaceholderView.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -107,22 +109,20 @@ export const appRoutes: RouteRecordRaw[] = [
       {
         path: 'interviews/new',
         name: 'interview-setup',
-        component: StagePlaceholderView,
+        component: InterviewSetupView,
         meta: {
           title: 'AI 面试筹备舱',
           phase: 'F4',
-          summary: '三步筹备引导、热门岗位模板、题库与月度额度核验及面试官风格设定。',
         },
       },
       {
         path: 'interviews/:id',
         name: 'interview-room',
-        component: StagePlaceholderView,
+        component: InterviewRoomView,
         meta: {
           title: 'AI 沉浸式面试舱',
           phase: 'F4',
           immersive: true,
-          summary: 'GlassThinkingOrbs 粒子思考球、实时 WebSocket 问答、评分抽屉与滑动确认终止。',
         },
       },
       {

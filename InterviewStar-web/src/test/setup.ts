@@ -1,4 +1,4 @@
-import { beforeEach, vi } from 'vitest'
+import { beforeEach } from 'vitest'
 
 if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
@@ -57,8 +57,17 @@ class IntersectionObserverStub {
   }
 }
 
-vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  writable: true,
+  configurable: true,
+  value: ResizeObserverStub,
+})
+
+Object.defineProperty(globalThis, 'IntersectionObserver', {
+  writable: true,
+  configurable: true,
+  value: IntersectionObserverStub,
+})
 
 if (typeof HTMLCanvasElement !== 'undefined') {
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof HTMLCanvasElement.prototype.getContext
