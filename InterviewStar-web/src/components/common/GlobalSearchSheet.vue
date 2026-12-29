@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { GlassDialog, GlassSearch } from '@thegw/liquidglass-vue'
+import { GlassSearch } from '@thegw/liquidglass-vue'
 import { BookOpen, Compass, FileQuestion, Shield } from 'lucide-vue-next'
 import { listBanks, searchAccessibleQuestions } from '@/api/questions'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppearanceStore } from '@/stores/appearance'
 
@@ -120,13 +121,11 @@ async function handleSelect(item: { value: string }) {
 </script>
 
 <template>
-  <GlassDialog
+  <AppDialog
     v-model="open"
     title="全站液滴搜索"
     description="切换液滴分类，快速检索页面、题库或题目（按 Esc 关闭）"
     confirm-label="关闭"
-    :tint="appearance.cardTint"
-    :blur="appearance.cardBlur"
   >
     <div class="min-h-56 py-2">
       <GlassSearch
@@ -136,10 +135,10 @@ async function handleSelect(item: { value: string }) {
         :layers="layers"
         empty="没有找到匹配项"
         :limit="8"
-        :tint="appearance.barTint"
-        :blur="appearance.barBlur"
+        :tint="appearance.dialogTint"
+        :blur="appearance.dialogBlur"
         :on-action="handleSelect"
       />
     </div>
-  </GlassDialog>
+  </AppDialog>
 </template>

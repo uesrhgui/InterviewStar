@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { GlassDialog, GlassRadioGroup, GlassSwitch } from '@thegw/liquidglass-vue'
+import { GlassRadioGroup, GlassSwitch } from '@thegw/liquidglass-vue'
 import { Moon, SlidersHorizontal, Sparkles, Sun } from 'lucide-vue-next'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { useSweepNavigation } from '@/composables/useSweepNavigation'
 import {
   useAppearanceStore,
@@ -75,13 +76,11 @@ function handleQuickToggleTheme(event: MouseEvent) {
       <span class="hidden xl:inline">材质</span>
     </button>
 
-    <GlassDialog
+    <AppDialog
       v-model="open"
       title="光学舞台与玻璃材质"
       description="实时调节全站卡片的折射质感、明暗扫幕模式与动效节奏。"
       confirm-label="完成"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-4 py-2 text-sm">
         <div class="flex items-center gap-2 text-xs font-medium text-[var(--is-text-secondary)]">
@@ -126,6 +125,6 @@ function handleQuickToggleTheme(event: MouseEvent) {
           />
         </div>
       </div>
-    </GlassDialog>
+    </AppDialog>
   </div>
 </template>

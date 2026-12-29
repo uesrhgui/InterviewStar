@@ -4,7 +4,6 @@ import {
   GlassButton,
   GlassCard,
   GlassCheckbox,
-  GlassDialog,
   GlassInput,
   GlassSelect,
   GlassSwitch,
@@ -21,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import {
   batchDeleteQuestions,
   createBank,
@@ -716,13 +716,11 @@ onMounted(() => {
     </div>
 
     <!-- 新建/编辑官方题库弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="bankDialogOpen"
       :title="editingBankId ? '编辑官方题库' : '新建官方题库'"
       description="官方题库对全站候选人公开展示；开启 VIP 专享后非会员用户仅可见标题，题干与答案由后端统一鉴权保护。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-4 py-2">
         <GlassInput
@@ -773,17 +771,15 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- 删除官方题库确认弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="bankDeleteDialogOpen"
       alert
       title="确认删除官方题库？"
       :description="`删除「${bankDeleteTarget?.title ?? ''}」后将解除题库关联并同步更新检索索引。`"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <template #actions>
         <div class="flex justify-end gap-2">
@@ -799,18 +795,17 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- 新建/编辑官方题目弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="questionDialogOpen"
+      size="lg"
       :title="editingQuestionId ? '编辑官方题目' : '新增官方题目'"
       description="支持完整 Markdown 与多语言代码块；题目保存后将在同一事务内写入 Outbox 触发向量与词法索引更新。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
-      <div class="max-h-[65vh] space-y-3.5 overflow-y-auto py-2 pr-1">
+      <div class="max-h-[65vh] space-y-3.5 overflow-x-hidden overflow-y-auto px-1 py-2">
         <GlassInput
           v-model="qTitle"
           name="officialQuestionTitle"
@@ -885,17 +880,15 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- 批量删除题目确认弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="batchDeleteDialogOpen"
       alert
       title="确认批量删除官方题目？"
       :description="`即将永久删除已勾选的 ${selectedQuestionIds.length} 道官方题目，并同步清理检索索引。`"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <template #actions>
         <div class="flex justify-end gap-2">
@@ -912,7 +905,7 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- AI 文档导入向导 -->
     <ImportWizardDialog

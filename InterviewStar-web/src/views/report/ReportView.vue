@@ -6,7 +6,6 @@ import {
   GlassButton,
   GlassCard,
   GlassCheckbox,
-  GlassDialog,
   toast,
 } from '@thegw/liquidglass-vue'
 import {
@@ -25,6 +24,7 @@ import {
   TrendingUp,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import {
   exportInterviewMarkdown,
   getInterview,
@@ -787,14 +787,12 @@ onMounted(() => {
     </template>
 
     <!-- 删除确认弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="deleteDialogOpen"
       alert
       title="彻底删除本场面试与报告"
       description="删除后将永久清除该场面试的原始 JD / 简历、问答记录与本份评估报告，无法恢复。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <template #actions>
         <div class="flex justify-end gap-2">
@@ -811,6 +809,6 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
   </section>
 </template>

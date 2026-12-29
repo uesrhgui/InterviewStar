@@ -480,8 +480,9 @@ onMounted(() => {
       :snap-points="[0.55, 0.88]"
       close-label="关闭详情抽屉"
       handle-label="拖动调整抽屉高度"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
+      :tint="appearance.dialogTint"
+      :blur="appearance.dialogBlur"
+      :optics="appearance.dialogOptics"
     >
       <div v-if="selectedLog" class="space-y-4 pb-6 text-xs" data-testid="audit-detail-sheet-body">
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] p-4">

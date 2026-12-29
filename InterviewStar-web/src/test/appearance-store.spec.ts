@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { defineComponent } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { useAppearanceStore } from '@/stores/appearance'
+import AppDialog from '@/components/common/AppDialog.vue'
+import { syncIsolatedPopupControls, useAppearanceStore } from '@/stores/appearance'
 
 describe('stores/appearance', () => {
   beforeEach(() => {
@@ -49,5 +52,45 @@ describe('stores/appearance', () => {
 
     expect(refreshCount).toBeGreaterThanOrEqual(1)
     host.remove()
+  })
+
+  it('AppDialog 为弹窗内容启用 isolated 快照根并为内部下拉触发器自动注入 data-glass-fill 不透底属性', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useAppearanceStore()
+    store.setFinish('clear')
+
+    // 即使全局选择清透液态（clear），弹窗本身也固定使用不透字高雾化参数
+    expect(store.dialogTint).toBeGreaterThanOrEqual(0.95)
+    expect(store.dialogOptics.refraction).toBe(0)
+
+    const GlassDialogStub = defineComponent({
+      props: ['modelValue', 'title', 'tint', 'blur'],
+      template: '<div v-if="modelValue" data-testid="dialog-stub"><slot /><slot name="actions" /></div>',
+    })
+
+    const wrapper = mount(AppDialog, {
+      attachTo: document.body,
+      props: { modelValue: true, title: '编辑题目' },
+      slots: {
+        default: '<button type="button" role="combobox" data-glass-host data-testid="popup-select">中等</button>',
+        actions: '<button type="button" data-glass-host data-testid="popup-cancel">取消</button>',
+      },
+      global: {
+        plugins: [pinia],
+        stubs: { GlassDialog: GlassDialogStub },
+      },
+    })
+
+    await flushPromises()
+    syncIsolatedPopupControls()
+
+    const roots = wrapper.findAll('[data-glass-snapshot-root="isolated"]')
+    expect(roots).toHaveLength(2)
+
+    const selectEl = wrapper.get('[data-testid="popup-select"]').element as HTMLElement
+    expect('glassFill' in selectEl.dataset).toBe(true)
+
+    wrapper.unmount()
   })
 })

@@ -7,7 +7,6 @@ import {
   GlassButton,
   GlassCard,
   GlassDateReel,
-  GlassDialog,
   GlassInput,
   GlassSlider,
   toast,
@@ -16,6 +15,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   Crown,
   Flame,
   Lock,
@@ -24,7 +24,6 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-vue-next'
-import { addSignIn, getSignInDays } from '@/api/auth'
 import { listInterviewHistory } from '@/api/interviews'
 import { getMembershipStatus } from '@/api/membership'
 import { listBanks } from '@/api/questions'
@@ -37,19 +36,22 @@ import type {
 } from '@/api/types'
 import QuotaRingSvg from '@/components/charts/QuotaRingSvg.vue'
 import ScoreTrendSvg, { type ScorePoint } from '@/components/charts/ScoreTrendSvg.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
 import { usePracticeLocalStore } from '@/stores/practiceLocal'
+import { useSignInStore } from '@/stores/signIn'
 
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
 const practiceLocal = usePracticeLocalStore()
+const signIn = useSignInStore()
 
 const currentYear = new Date().getFullYear()
 const loading = ref(true)
 const membership = ref<MembershipStatus | null>(null)
-const signInDays = ref<number[]>([])
+const signInDays = computed(() => signIn.currentYearDays)
 const recentInterviews = ref<InterviewHistoryItem[]>([])
 const weakPoints = ref<WeakPoint[]>([])
 const officialBanks = ref<QuestionBank[]>([])
@@ -60,13 +62,7 @@ const draftTargetRole = ref('')
 const draftTargetDate = ref<string | null>(null)
 const draftDailyGoal = ref(5)
 
-function getTodayDayOfYear(): number {
-  const now = new Date()
-  const start = new Date(now.getFullYear(), 0, 0)
-  return Math.floor((now.getTime() - start.getTime()) / 86_400_000)
-}
-
-const todaySigned = computed(() => signInDays.value.includes(getTodayDayOfYear()))
+const todaySigned = computed(() => signIn.signedToday)
 
 const greetingText = computed(() => {
   const hour = new Date().getHours()
@@ -107,8 +103,16 @@ const planTasks = computed(() => [
     id: 'signin',
     done: todaySigned.value,
     title: '完成今日求职打卡',
-    hint: todaySigned.value ? `今年已累计 ${signInDays.value.length} 天` : '点击卡片一键签到',
-    action: () => router.push('/profile'),
+    hint: todaySigned.value
+      ? `今日已完成 · 今年累计 ${signInDays.value.length} 天（点击查看热力图）`
+      : '点击直接完成今日签到',
+    action: () => {
+      if (todaySigned.value) {
+        void router.push({ path: '/profile', query: { tab: 'signin' } })
+      } else {
+        void handleSignIn()
+      }
+    },
   },
   {
     id: 'weak',
@@ -151,16 +155,15 @@ function statusLabel(status: string): string {
 
 async function loadDashboard() {
   loading.value = true
-  const [memRes, signRes, historyRes, weakRes, bankRes] = await Promise.allSettled([
+  const [memRes, , historyRes, weakRes, bankRes] = await Promise.allSettled([
     getMembershipStatus(),
-    getSignInDays(currentYear),
+    signIn.ensureYearLoaded(currentYear),
     listInterviewHistory({ page: 1, size: 6 }),
     getWeakPoints(),
     listBanks('OFFICIAL', '', 1, 6),
   ])
 
   if (memRes.status === 'fulfilled') membership.value = memRes.value
-  if (signRes.status === 'fulfilled') signInDays.value = signRes.value
   if (historyRes.status === 'fulfilled') recentInterviews.value = historyRes.value.records ?? []
   if (weakRes.status === 'fulfilled') weakPoints.value = weakRes.value ?? []
   if (bankRes.status === 'fulfilled') officialBanks.value = bankRes.value.records ?? []
@@ -168,16 +171,14 @@ async function loadDashboard() {
 }
 
 async function handleSignIn() {
-  await addSignIn()
-  const today = getTodayDayOfYear()
-  if (!signInDays.value.includes(today)) {
-    signInDays.value = [...signInDays.value, today]
+  const changed = await signIn.signInToday()
+  if (changed) {
+    toast({
+      title: '今日打卡成功',
+      description: `${currentYear} 年累计打卡已同步更新为 ${signInDays.value.length} 天。`,
+      type: 'success',
+    })
   }
-  toast({
-    title: '今日打卡成功',
-    description: `${currentYear} 年累计打卡已更新为 ${signInDays.value.length} 天。`,
-    type: 'success',
-  })
 }
 
 function openTargetEditor() {
@@ -254,18 +255,29 @@ onMounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
+          <button
+            v-if="todaySigned"
+            type="button"
+            disabled
+            data-testid="dashboard-signin-btn"
+            class="inline-flex h-10 cursor-not-allowed items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-4 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            <CheckCircle2 :size="15" aria-hidden="true" />
+            <span>今日已完成打卡</span>
+          </button>
           <GlassActionButton
+            v-else
             size="md"
-            :label="todaySigned ? '今日已完成打卡' : '立即每日打卡'"
+            label="立即每日打卡"
             pending-label="记录打卡中…"
             success-label="打卡成功"
             retry-label="重试打卡"
-            :disabled="todaySigned"
+            :disabled="signIn.signingIn || signIn.loadingCurrentYear"
             :action="handleSignIn"
             data-testid="dashboard-signin-btn"
           />
 
-          <GlassButton size="md" @click="router.push('/profile')">
+          <GlassButton size="md" @click="router.push({ path: '/profile', query: { tab: 'signin' } })">
             热力图
           </GlassButton>
         </div>
@@ -436,7 +448,11 @@ onMounted(() => {
               <Target :size="18" class="text-[var(--is-accent-teal)]" aria-hidden="true" />
               <h2 class="m-0 text-base font-bold">求职冲刺计划</h2>
             </div>
-            <GlassBadge text="本地记录" :speed="0.25" class="bg-teal-700 text-white" />
+            <span
+              class="inline-flex items-center rounded-full bg-teal-500/14 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300"
+            >
+              本地记录
+            </span>
           </div>
 
           <div
@@ -548,13 +564,11 @@ onMounted(() => {
     </GlassCard>
 
     <!-- E2 冲刺目标设置弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="targetDialogOpen"
       title="调整求职冲刺目标"
       description="该目标当前保存在浏览器本地，方便每日自驱打卡与复习计划编排。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-4 py-2">
         <GlassInput
@@ -597,6 +611,6 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
   </div>
 </template>

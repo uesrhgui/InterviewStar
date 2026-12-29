@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   GlassMenu,
@@ -11,6 +11,7 @@ import {
 import {
   BookOpen,
   CalendarCheck2,
+  CheckCircle2,
   Compass,
   Crown,
   FolderClock,
@@ -20,20 +21,31 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-vue-next'
-import { addSignIn } from '@/api/auth'
 import AppearancePopover from '@/components/common/AppearancePopover.vue'
 import GlobalSearchSheet from '@/components/common/GlobalSearchSheet.vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
+import { useSignInStore } from '@/stores/signIn'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
+const signIn = useSignInStore()
 
 const searchOpen = ref(false)
-const signedToday = ref(false)
-const signingIn = ref(false)
+
+watch(
+  () => [auth.token, auth.user?.id] as const,
+  ([token]) => {
+    if (token) {
+      void signIn.ensureYearLoaded().catch(() => {
+        // 静默容错，交由后续重试
+      })
+    }
+  },
+  { immediate: true },
+)
 
 const tabItems: readonly GlassTabBarItem[] = [
   { value: '/', label: '工作台' },
@@ -86,24 +98,22 @@ async function handleTabChange(nextPath: string) {
 }
 
 async function handleQuickSignIn() {
-  if (signedToday.value || signingIn.value) return
-  signingIn.value = true
+  if (signIn.signedToday || signIn.signingIn) return
   try {
-    await addSignIn()
-    signedToday.value = true
-    toast({
-      title: '今日打卡成功',
-      description: '继续保持求职冲刺节奏，已同步至年度签到热力图。',
-      type: 'success',
-    })
+    const changed = await signIn.signInToday()
+    if (changed) {
+      toast({
+        title: '今日打卡成功',
+        description: `${signIn.currentYear} 年累计打卡已同步更新为 ${signIn.currentYearDays.length} 天。`,
+        type: 'success',
+      })
+    }
   } catch {
     toast({
       title: '签到请求失败',
       description: '请稍后重试。',
       type: 'error',
     })
-  } finally {
-    signingIn.value = false
   }
 }
 
@@ -167,11 +177,25 @@ async function handleAccountSelect(action: string) {
           <button
             type="button"
             class="is-nav-pill"
-            :disabled="signedToday || signingIn"
+            data-testid="navbar-signin-btn"
+            :disabled="signIn.signedToday || signIn.signingIn || signIn.loadingCurrentYear"
             @click="handleQuickSignIn"
           >
-            <CalendarCheck2 :size="14" class="text-[var(--is-accent-teal)]" aria-hidden="true" />
-            <span>{{ signingIn ? '签到中…' : signedToday ? '已打卡' : '打卡' }}</span>
+            <CheckCircle2
+              v-if="signIn.signedToday"
+              :size="14"
+              class="text-[var(--is-accent-success)]"
+              aria-hidden="true"
+            />
+            <CalendarCheck2
+              v-else
+              :size="14"
+              class="text-[var(--is-accent-teal)]"
+              aria-hidden="true"
+            />
+            <span>
+              {{ signIn.signingIn ? '签到中…' : signIn.signedToday ? '已打卡' : '打卡' }}
+            </span>
           </button>
 
           <button

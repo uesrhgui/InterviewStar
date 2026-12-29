@@ -5,7 +5,6 @@ import {
   GlassBadge,
   GlassButton,
   GlassCard,
-  GlassDialog,
   GlassInput,
   GlassSelect,
   GlassSwitch,
@@ -25,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import {
   createQuestion,
   deleteQuestion,
@@ -496,7 +496,14 @@ onMounted(() => {
                 class="is-nav-pill"
                 :aria-pressed="practiceLocal.favoriteSet.has(q.id)"
                 aria-label="收藏题目"
-                @click="practiceLocal.toggleFavorite(q.id)"
+                @click="
+                  practiceLocal.toggleFavorite(q.id, {
+                    title: q.title,
+                    difficulty: q.difficulty,
+                    questionType: q.questionType,
+                    bankId,
+                  })
+                "
               >
                 <Heart
                   :size="13"
@@ -540,15 +547,14 @@ onMounted(() => {
     </template>
 
     <!-- 新建/编辑题目弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="questionDialogOpen"
+      size="lg"
       :title="editingQuestionId ? '编辑题目' : '新建题目'"
       description="支持 Markdown 与代码块格式；参考答案可留空，系统不会伪造参考答案。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
-      <div class="max-h-[65vh] space-y-3.5 overflow-y-auto py-2 pr-1">
+      <div class="max-h-[65vh] space-y-3.5 overflow-x-hidden overflow-y-auto px-1 py-2">
         <GlassInput v-model="qTitle" label="题目标题" placeholder="例如：Redis 缓存穿透、击穿与雪崩的区别与治理方案" required data-testid="question-title-input" />
 
         <div class="grid gap-3 sm:grid-cols-2">
@@ -612,7 +618,7 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- AI 导入文档弹窗 -->
     <ImportWizardDialog

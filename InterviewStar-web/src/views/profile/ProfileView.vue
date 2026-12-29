@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   GlassActionButton,
   GlassBadge,
   GlassButton,
   GlassCard,
-  GlassDialog,
   GlassInput,
   GlassRadioGroup,
   GlassSwitch,
@@ -15,6 +14,7 @@ import {
 } from '@thegw/liquidglass-vue'
 import {
   AlertTriangle,
+  CheckCircle2,
   KeyRound,
   Palette,
   UserRound,
@@ -24,6 +24,7 @@ import { ApiError } from '@/api/client'
 import { getWeakPoints } from '@/api/reports'
 import type { WeakPoint } from '@/api/types'
 import SignInHeatmapSvg from '@/components/charts/SignInHeatmapSvg.vue'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { useSweepNavigation } from '@/composables/useSweepNavigation'
 import {
   useAppearanceStore,
@@ -31,13 +32,21 @@ import {
   type ThemeMode,
 } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
+import { useSignInStore } from '@/stores/signIn'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
+const signIn = useSignInStore()
 const { switchThemeWithSweep } = useSweepNavigation()
 
-const activeTab = ref<string | null>('profile')
+const validTabs = new Set(['profile', 'signin', 'weakpoints', 'appearance'])
+const initialTab =
+  typeof route.query.tab === 'string' && validTabs.has(route.query.tab)
+    ? route.query.tab
+    : 'profile'
+const activeTab = ref<string | null>(initialTab)
 const tabOptions = [
   { value: 'profile', label: '个人资料与安全' },
   { value: 'signin', label: '年度签到热力图' },
@@ -67,7 +76,7 @@ const savingPassword = ref(false)
 const currentYear = new Date().getFullYear()
 const selectedYear = ref(currentYear)
 const yearChoices = [currentYear, currentYear - 1, currentYear - 2]
-const signedDays = ref<number[]>([])
+const signedDays = computed(() => signIn.daysForYear(selectedYear.value))
 const weakPoints = ref<WeakPoint[]>([])
 const themeSectionRef = ref<HTMLElement | null>(null)
 
@@ -104,9 +113,9 @@ function syncFormFromUser() {
 
 async function loadSignIn(year: number) {
   try {
-    signedDays.value = await authApi.getSignInDays(year)
+    await signIn.ensureYearLoaded(year)
   } catch {
-    signedDays.value = []
+    // 静默容错
   }
 }
 
@@ -180,15 +189,14 @@ async function handleUpdatePassword() {
   }
 }
 
-async function handleSignInToday() {
-  await authApi.addSignIn()
-  await loadSignIn(selectedYear.value)
-  toast({
-    title: '今日打卡已记录',
-    description: `${selectedYear.value} 年签到热力图已刷新。`,
-    type: 'success',
-  })
-}
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (typeof tab === 'string' && validTabs.has(tab)) {
+      activeTab.value = tab
+    }
+  },
+)
 
 watch(selectedYear, (year) => {
   void loadSignIn(year)
@@ -236,18 +244,19 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          v-if="signIn.signedToday"
+          class="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          data-testid="profile-signin-status"
+        >
+          <CheckCircle2 :size="13" aria-hidden="true" />
+          今日已打卡
+        </span>
         <GlassButton size="sm" icon-position="start" data-testid="open-password-dialog" @click="passwordDialogOpen = true">
           <template #icon><KeyRound :size="14" aria-hidden="true" /></template>
           修改密码
         </GlassButton>
-        <GlassActionButton
-          size="sm"
-          label="今日打卡"
-          pending-label="签到中…"
-          success-label="已打卡"
-          :action="handleSignInToday"
-        />
       </div>
     </GlassCard>
 
@@ -436,13 +445,11 @@ onMounted(() => {
     </GlassCard>
 
     <!-- 修改密码弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="passwordDialogOpen"
       title="修改登录密码"
       description="新密码长度需不少于 8 位，修改成功后下次登录立即生效。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-3.5 py-2">
         <GlassInput
@@ -492,6 +499,6 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
   </div>
 </template>

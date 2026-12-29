@@ -866,8 +866,9 @@ onUnmounted(() => {
       :snap-points="[0.5, 0.85]"
       close-label="关闭评分抽屉"
       handle-label="拖动调整抽屉高度"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
+      :tint="appearance.dialogTint"
+      :blur="appearance.dialogBlur"
+      :optics="appearance.dialogOptics"
     >
       <div class="space-y-4 pb-6">
         <GlassTabs

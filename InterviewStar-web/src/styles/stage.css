@@ -251,3 +251,34 @@ html[data-sweep] .is-fixed-navbar,
 html[data-sweep] .is-paper-reading {
   transition: none !important;
 }
+
+/*
+ * 弹窗/抽屉内隔离快照域（data-glass-snapshot-root="isolated"）：
+ * 为 data-glass-fill 模式下的液态下拉控件（如 GlassSelect）提供不透底的实色采样基准，
+ * WebGL 就绪后组件会自动切回透明宿主并由底层 Canvas 绘制 100% 不透底的立体液态玻璃胶囊。
+ */
+[data-glass-snapshot-root='isolated'] [data-glass-anchor]:not([data-glass-ready]),
+[data-glass-snapshot-root='isolated'] [data-glass-fill]:not([data-glass-ready]) {
+  background-color: #eef3fb;
+}
+
+html.dark [data-glass-snapshot-root='isolated'] [data-glass-anchor]:not([data-glass-ready]),
+html[data-theme='dark'] [data-glass-snapshot-root='isolated'] [data-glass-anchor]:not([data-glass-ready]),
+html.dark [data-glass-snapshot-root='isolated'] [data-glass-fill]:not([data-glass-ready]),
+html[data-theme='dark'] [data-glass-snapshot-root='isolated'] [data-glass-fill]:not([data-glass-ready]) {
+  background-color: #1c2740;
+}
+
+/* AppDialog 适度加宽尺寸（比默认 28rem 略宽至 34rem，兼顾双栏选择器舒展度且不过宽） */
+[data-glass-host]:has(> [data-dialog-size='lg']) {
+  width: min(34rem, calc(100% - 2rem)) !important;
+}
+
+[data-glass-host]:has(> [data-dialog-size='xl']) {
+  width: min(42rem, calc(100% - 2rem)) !important;
+}
+
+[data-dialog-size='lg'] .w-64,
+[data-dialog-size='xl'] .w-64 {
+  width: 100%;
+}

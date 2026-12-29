@@ -5,7 +5,6 @@ import {
   GlassButton,
   GlassCard,
   GlassDateReel,
-  GlassDialog,
   GlassInput,
   GlassSwipeList,
   GlassTabs,
@@ -27,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { exportInterviewMarkdown, listInterviewHistory } from '@/api/interviews'
 import { deleteInterview } from '@/api/reports'
 import type { InterviewHistoryItem } from '@/api/types'
@@ -669,14 +669,12 @@ onMounted(() => {
     />
 
     <!-- 删除确认弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="deleteDialogOpen"
       alert
       title="彻底删除面试档案"
       description="删除后将永久销毁该场面试的原始 JD、简历快照、逐题作答记录与评估报告，此操作不可恢复。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div v-if="deleteTarget" class="py-2 text-xs text-[var(--is-text-secondary)]">
         即将删除：<strong class="text-[var(--is-text-primary)]">{{ deleteTarget.position || '未命名技术岗位' }}（会话 #{{ deleteTarget.id }}）</strong>
@@ -696,6 +694,6 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
   </section>
 </template>

@@ -5,7 +5,6 @@ import {
   GlassBadge,
   GlassButton,
   GlassCard,
-  GlassDialog,
   GlassInput,
   GlassSwipeList,
   GlassTabs,
@@ -26,6 +25,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { createBank, deleteBank, listBanks, updateBank } from '@/api/questions'
 import type { QuestionBank } from '@/api/types'
 import EmptyStateCard from '@/components/common/EmptyStateCard.vue'
@@ -89,6 +89,23 @@ const myBankSwipeItems = computed<GlassSwipeListItem[]>(() =>
 
 const myBankMap = computed(() => new Map(myBanks.value.map((b) => [b.id, b])))
 
+function difficultyLabel(val?: string): string {
+  if (!val) return ''
+  return { EASY: '简单', MEDIUM: '中等', HARD: '困难' }[val] ?? val
+}
+
+function typeLabel(val?: string): string {
+  if (!val) return ''
+  return { BASIC: '基础', EXPERIENCE: '实战', DESIGN: '设计', ALGORITHM: '算法' }[val] ?? val
+}
+
+function questionPracticeRoute(qId: number) {
+  const bankId = practiceLocal.bucket.questionMeta[qId]?.bankId
+  return bankId
+    ? { path: `/practice/question/${qId}`, query: { bankId: String(bankId) } }
+    : `/practice/question/${qId}`
+}
+
 async function fetchBanks() {
   loading.value = true
   try {
@@ -98,6 +115,8 @@ async function fetchBanks() {
     } else if (activeTab.value === 'official') {
       const page = await listBanks('OFFICIAL', keyword.value.trim(), 1, 50)
       officialBanks.value = page.records ?? []
+    } else if (activeTab.value === 'collections') {
+      await practiceLocal.hydrateMissingQuestionMeta()
     }
   } catch (error) {
     const msg = error instanceof ApiError ? error.message : '加载题库列表失败'
@@ -207,13 +226,14 @@ watch(activeTab, (tab) => {
   } else if (tab === 'official' && route.path.startsWith('/my/banks')) {
     void router.replace('/banks')
   }
-  if (tab === 'official' || tab === 'mine') {
+  if (tab === 'official' || tab === 'mine' || tab === 'collections') {
     void fetchBanks()
   }
 })
 
 onMounted(() => {
   void fetchBanks()
+  void practiceLocal.hydrateMissingQuestionMeta()
 })
 </script>
 
@@ -447,23 +467,58 @@ onMounted(() => {
             <Heart :size="17" class="text-rose-500" aria-hidden="true" />
             <h2 class="m-0 text-base font-bold">题目收藏夹</h2>
           </div>
-          <GlassBadge text="本地记录" :speed="0.25" class="bg-rose-600 text-white" />
+          <span
+            class="inline-flex items-center rounded-full bg-rose-500/14 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-300"
+          >
+            本地记录 · {{ practiceLocal.bucket.favorites.length }}
+          </span>
         </div>
 
-        <div v-if="practiceLocal.bucket.favorites.length" class="space-y-2">
-          <button
+        <div v-if="practiceLocal.bucket.favorites.length" class="space-y-2" data-testid="favorites-list">
+          <div
             v-for="qId in practiceLocal.bucket.favorites"
             :key="qId"
-            type="button"
-            class="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-4 py-3 text-left text-sm font-medium transition-colors hover:border-[var(--is-accent-primary)]"
-            @click="router.push(`/practice/question/${qId}`)"
+            class="flex items-center justify-between gap-2 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-3.5 py-2.5 transition-colors hover:border-[var(--is-accent-primary)]"
           >
-            <span>题目 #{{ qId }}</span>
-            <span class="text-xs text-[var(--is-accent-primary)]">继续刷题 →</span>
-          </button>
+            <button
+              type="button"
+              class="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--is-text-primary)]"
+              @click="router.push(questionPracticeRoute(qId))"
+            >
+              <div class="truncate text-sm font-semibold">
+                {{ practiceLocal.bucket.questionMeta[qId]?.title || `题目 #${qId}` }}
+              </div>
+              <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--is-text-muted)]">
+                <span>#{{ qId }}</span>
+                <span v-if="practiceLocal.bucket.questionMeta[qId]?.difficulty">
+                  · {{ difficultyLabel(practiceLocal.bucket.questionMeta[qId]?.difficulty) }}
+                </span>
+                <span v-if="practiceLocal.bucket.questionMeta[qId]?.questionType">
+                  · {{ typeLabel(practiceLocal.bucket.questionMeta[qId]?.questionType) }}
+                </span>
+              </div>
+            </button>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                class="is-nav-pill text-[var(--is-accent-primary)]"
+                @click="router.push(questionPracticeRoute(qId))"
+              >
+                继续刷题 →
+              </button>
+              <button
+                type="button"
+                class="is-nav-pill text-[var(--is-text-muted)] hover:text-rose-600"
+                aria-label="取消收藏"
+                @click="practiceLocal.toggleFavorite(qId)"
+              >
+                <Trash2 :size="13" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
         <p v-else class="m-0 py-6 text-center text-xs text-[var(--is-text-muted)]">
-          暂无收藏题目，在沉浸刷题页点击「收藏」即可沉淀到这里。
+          暂无收藏题目，在题库列表或沉浸刷题页点击「收藏」即可沉淀到这里。
         </p>
       </GlassCard>
 
@@ -478,20 +533,55 @@ onMounted(() => {
             <Sparkles :size="17" class="text-amber-500" aria-hidden="true" />
             <h2 class="m-0 text-base font-bold">专属错题本</h2>
           </div>
-          <GlassBadge text="本地记录" :speed="0.25" class="bg-amber-600 text-white" />
+          <span
+            class="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+          >
+            本地记录 · {{ practiceLocal.bucket.mistakes.length }}
+          </span>
         </div>
 
-        <div v-if="practiceLocal.bucket.mistakes.length" class="space-y-2">
-          <button
+        <div v-if="practiceLocal.bucket.mistakes.length" class="space-y-2" data-testid="mistakes-list">
+          <div
             v-for="qId in practiceLocal.bucket.mistakes"
             :key="qId"
-            type="button"
-            class="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-4 py-3 text-left text-sm font-medium transition-colors hover:border-amber-500"
-            @click="router.push(`/practice/question/${qId}`)"
+            class="flex items-center justify-between gap-2 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-3.5 py-2.5 transition-colors hover:border-amber-500"
           >
-            <span>错题 #{{ qId }}</span>
-            <span class="text-xs text-amber-600 dark:text-amber-300">重刷巩固 →</span>
-          </button>
+            <button
+              type="button"
+              class="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left text-[var(--is-text-primary)]"
+              @click="router.push(questionPracticeRoute(qId))"
+            >
+              <div class="truncate text-sm font-semibold">
+                {{ practiceLocal.bucket.questionMeta[qId]?.title || `错题 #${qId}` }}
+              </div>
+              <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--is-text-muted)]">
+                <span>#{{ qId }}</span>
+                <span v-if="practiceLocal.bucket.questionMeta[qId]?.difficulty">
+                  · {{ difficultyLabel(practiceLocal.bucket.questionMeta[qId]?.difficulty) }}
+                </span>
+                <span v-if="practiceLocal.bucket.questionMeta[qId]?.questionType">
+                  · {{ typeLabel(practiceLocal.bucket.questionMeta[qId]?.questionType) }}
+                </span>
+              </div>
+            </button>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                class="is-nav-pill text-amber-700 dark:text-amber-300"
+                @click="router.push(questionPracticeRoute(qId))"
+              >
+                重刷巩固 →
+              </button>
+              <button
+                type="button"
+                class="is-nav-pill text-[var(--is-text-muted)] hover:text-rose-600"
+                aria-label="移出错题本"
+                @click="practiceLocal.toggleMistake(qId)"
+              >
+                <Trash2 :size="13" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
         <p v-else class="m-0 py-6 text-center text-xs text-[var(--is-text-muted)]">
           错题本为空，遇到答不顺的题目记得一键加入错题本反复强化。
@@ -500,13 +590,11 @@ onMounted(() => {
     </section>
 
     <!-- 新建/编辑个人题库弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="bankDialogOpen"
       :title="editingBankId ? '编辑个人题库' : '新建个人题库'"
       description="个人题库默认仅本人可见（PRIVATE），可用于 AI 面试定向出题与文档导入。"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-4 py-2">
         <GlassInput
@@ -539,17 +627,15 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- 删除确认弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="deleteDialogOpen"
       alert
       title="确认删除个人题库？"
       :description="`删除「${deleteTarget?.title ?? ''}」后将清理题库与关联的孤立个人题目，此操作不可撤销。`"
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <template #actions>
         <div class="flex justify-end gap-2">
@@ -566,7 +652,7 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- AI 导入向导 -->
     <ImportWizardDialog

@@ -223,4 +223,65 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
 
     wrapper.unmount()
   })
+
+  it('本地收藏夹与错题本自动回填后端真实题目标题与难度标签', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('token-user', { id: 6, userName: '收藏用户', userRole: 'USER' })
+
+    const local = usePracticeLocalStore()
+    // 模拟历史旧数据仅存了题目 ID、未缓存标题
+    local.toggleFavorite(101)
+    local.toggleMistake(202)
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/question/get/vo?id=101')) {
+        return okJson({
+          id: 101,
+          title: 'Redis 跳表为什么不用红黑树实现？',
+          difficulty: 'MEDIUM',
+          questionType: 'BASIC',
+          ownerType: 'SYSTEM',
+        })
+      }
+      if (url.includes('/question/get/vo?id=202')) {
+        return okJson({
+          id: 202,
+          title: '如何设计百万并发分布式限流网关？',
+          difficulty: 'HARD',
+          questionType: 'DESIGN',
+          ownerType: 'SYSTEM',
+        })
+      }
+      return okJson({ records: [], total: 0, current: 1, size: 50 })
+    })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/banks')
+    await router.isReady()
+
+    const wrapper = mount(BanksView, {
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+
+    // 切换到「本地收藏与错题」Tab
+    const collectionsTab = wrapper.findAll('button').find((b) => b.text().includes('本地收藏与错题'))
+    expect(collectionsTab).toBeTruthy()
+    await collectionsTab!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="favorites-list"]').text()).toContain(
+      'Redis 跳表为什么不用红黑树实现？',
+    )
+    expect(wrapper.get('[data-testid="favorites-list"]').text()).toContain('中等')
+    expect(wrapper.get('[data-testid="mistakes-list"]').text()).toContain(
+      '如何设计百万并发分布式限流网关？',
+    )
+    expect(wrapper.get('[data-testid="mistakes-list"]').text()).toContain('困难')
+
+    wrapper.unmount()
+  })
 })

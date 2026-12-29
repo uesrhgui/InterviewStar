@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import {
   GlassButton,
   GlassCard,
-  GlassDialog,
   GlassInput,
   GlassSelect,
   GlassSlideToConfirm,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-vue-next'
 import { createUser, deleteUser, listUsers, updateUser } from '@/api/admin'
 import { ApiError } from '@/api/client'
+import AppDialog from '@/components/common/AppDialog.vue'
 import type { ManagedUser, UserRole } from '@/api/types'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
@@ -485,7 +485,7 @@ onMounted(() => {
     </GlassCard>
 
     <!-- 新增 / 编辑用户弹窗 -->
-    <GlassDialog
+    <AppDialog
       v-model="formDialogOpen"
       :title="editingUser ? `编辑用户 @${editingUser.userAccount}` : '管理员创建新用户'"
       :description="
@@ -494,8 +494,6 @@ onMounted(() => {
           : '新建账号默认初始密码为 12345678，且遵循规则不自动赠送 30 天自助注册体验会员。'
       "
       confirm-label="关闭"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="space-y-4 py-2">
         <GlassInput
@@ -557,17 +555,15 @@ onMounted(() => {
           </GlassButton>
         </div>
       </template>
-    </GlassDialog>
+    </AppDialog>
 
     <!-- 危险删除弹窗（内嵌 GlassSlideToConfirm 滑动防误触确认） -->
-    <GlassDialog
+    <AppDialog
       v-model="deleteDialogOpen"
       alert
       title="危险操作：永久删除用户账号"
       :description="`即将删除用户「${deleteTarget?.userName || deleteTarget?.userAccount || ''}」（@${deleteTarget?.userAccount || ''}），请右滑下方安全轨完成确认。`"
       confirm-label="取消"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
     >
       <div class="py-3">
         <GlassSlideToConfirm
@@ -582,6 +578,6 @@ onMounted(() => {
           :on-confirm-error="handleSlideDeleteError"
         />
       </div>
-    </GlassDialog>
+    </AppDialog>
   </section>
 </template>

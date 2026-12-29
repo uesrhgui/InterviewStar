@@ -145,14 +145,24 @@ function goQuestion(target: Question | null | undefined) {
   })
 }
 
+function currentQuestionMeta() {
+  if (!question.value) return undefined
+  return {
+    title: question.value.title,
+    difficulty: question.value.difficulty,
+    questionType: question.value.questionType,
+    bankId: bankId.value || undefined,
+  }
+}
+
 function handleToolbarSelect(action: string) {
   if (action === 'prev') goQuestion(prevQuestion.value)
   else if (action === 'next') goQuestion(nextQuestion.value)
   else if (action === 'favorite') {
-    practiceLocal.toggleFavorite(questionId.value)
+    practiceLocal.toggleFavorite(questionId.value, currentQuestionMeta())
     toast({ title: isFavorite.value ? '已加入本地收藏夹' : '已取消收藏', type: 'default' })
   } else if (action === 'mistake') {
-    practiceLocal.toggleMistake(questionId.value)
+    practiceLocal.toggleMistake(questionId.value, currentQuestionMeta())
     toast({ title: isMistake.value ? '已收录进本地错题本' : '已移出错题本', type: 'default' })
   } else if (action === 'sheet') {
     sheetOpen.value = true
@@ -201,6 +211,14 @@ async function loadQuestion() {
 
   try {
     question.value = await getQuestion(questionId.value)
+    if (question.value?.title) {
+      practiceLocal.cacheQuestionMeta(questionId.value, {
+        title: question.value.title,
+        difficulty: question.value.difficulty,
+        questionType: question.value.questionType,
+        bankId: bankId.value || undefined,
+      })
+    }
     if (bankId.value && !siblings.value.length) {
       const page = await listBankQuestions(bankId.value, 1, 100).catch(() => ({ records: [] }))
       siblings.value = (page.records ?? []).filter((item) => item.accessible !== false)
@@ -427,8 +445,9 @@ onUnmounted(() => {
       :snap-points="[0.45, 0.78]"
       close-label="关闭抽屉"
       handle-label="拖动调整抽屉高度"
-      :tint="appearance.cardTint"
-      :blur="appearance.cardBlur"
+      :tint="appearance.dialogTint"
+      :blur="appearance.dialogBlur"
+      :optics="appearance.dialogOptics"
     >
       <div class="space-y-4 pb-4">
         <GlassTabs
@@ -449,7 +468,11 @@ onUnmounted(() => {
               <Lightbulb :size="16" class="text-amber-500" aria-hidden="true" />
               <span>{{ hintGuide.frameworkTitle }}</span>
             </div>
-            <GlassBadge text="预览模板" :speed="0.25" class="bg-amber-600 text-white" />
+            <span
+              class="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300"
+            >
+              预览模板
+            </span>
           </div>
 
           <div class="is-paper-reading space-y-2 p-4 text-sm">

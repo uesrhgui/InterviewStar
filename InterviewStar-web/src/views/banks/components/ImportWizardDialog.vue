@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { GlassBadge, GlassButton, GlassDialog, toast } from '@thegw/liquidglass-vue'
+import { GlassBadge, GlassButton, toast } from '@thegw/liquidglass-vue'
 import { AlertCircle, CheckCircle2, FileUp, Loader2, UploadCloud } from 'lucide-vue-next'
+import AppDialog from '@/components/common/AppDialog.vue'
 import { ApiError } from '@/api/client'
 import { getImportTask, uploadQuestions } from '@/api/questions'
 import type { ImportTask } from '@/api/types'
-import { useAppearanceStore } from '@/stores/appearance'
 
 const open = defineModel<boolean>({ default: false })
 
@@ -17,8 +17,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   completed: [task: ImportTask]
 }>()
-
-const appearance = useAppearanceStore()
 
 const ALLOWED_EXTS = ['.pdf', '.docx', '.md', '.markdown', '.txt']
 const MAX_FILE_BYTES = 32 * 1024 * 1024
@@ -165,13 +163,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <GlassDialog
+  <AppDialog
     v-model="open"
     :title="`AI 文档导入 · ${bankTitle}`"
     description="上传 PDF / DOCX / Markdown / TXT 文档，AI 自动提取并落库结构化题目（单文件 ≤ 32MB，缺答案不伪造）。"
     confirm-label="关闭"
-    :tint="appearance.cardTint"
-    :blur="appearance.cardBlur"
   >
     <div class="space-y-4 py-2">
       <!-- 文件选择区 -->
@@ -282,5 +278,5 @@ onUnmounted(() => {
         </GlassButton>
       </div>
     </template>
-  </GlassDialog>
+  </AppDialog>
 </template>
