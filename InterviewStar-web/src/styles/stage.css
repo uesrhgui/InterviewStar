@@ -190,6 +190,61 @@ html.dark .is-fixed-tabbar.glass-tab-bar {
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
+/* 键盘无障碍快速跳转主内容链接（默认隐藏，Tab 聚焦时浮现） */
+.is-skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 120;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--is-accent-primary);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 10px 24px -6px rgba(20, 99, 223, 0.45);
+  transform: translateY(-200%);
+  transition: transform 140ms ease;
+}
+
+.is-skip-link:focus,
+.is-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* 无 backdrop-filter 支持环境的实色高对比回退 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .is-fixed-navbar {
+    background: #f8fbff;
+  }
+
+  html.dark .is-fixed-navbar,
+  html[data-theme='dark'] .is-fixed-navbar {
+    background: #0d1628;
+  }
+}
+
+/* 减弱动效模式与系统级 prefers-reduced-motion 降级保护 */
+@media (prefers-reduced-motion: reduce) {
+  .is-optical-ribbon--one,
+  .is-optical-ribbon--two {
+    animation: none !important;
+  }
+
+  .is-nav-pill,
+  .is-skip-link {
+    transition: none !important;
+  }
+}
+
+html[data-reduced-motion='true'] .is-nav-pill,
+html[data-reduced-motion='true'] .is-skip-link {
+  transition: none !important;
+}
+
 /* 扫幕快照采集期间禁用顶栏/胶囊缓动过渡，避免新旧两帧采样错位 */
 html[data-sweep] .is-nav-pill,
 html[data-sweep] .is-fixed-navbar,

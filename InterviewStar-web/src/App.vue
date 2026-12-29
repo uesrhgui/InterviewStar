@@ -7,6 +7,13 @@ const appearance = useAppearanceStore()
 </script>
 
 <template>
+  <a
+    href="#main-content"
+    class="is-skip-link"
+    data-testid="skip-to-main"
+  >
+    跳转到主要内容
+  </a>
   <OpticalStage :key="appearance.theme" />
   <div class="is-app-shell">
     <RouterView />

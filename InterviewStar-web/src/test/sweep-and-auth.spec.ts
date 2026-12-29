@@ -132,4 +132,23 @@ describe('F2: sweepPage 过渡与登录/注册舞台', () => {
 
     wrapper.unmount()
   })
+
+  it('登录页轮播采用 72% 窄卡、左右渐隐漏边与 4 卡无缝循环配置', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router], stubs: { GlassToaster: true } },
+    })
+
+    const carousel = wrapper.get('[data-testid="login-showcase-carousel"]')
+    expect(carousel.attributes('style')).toContain('--glass-carousel-slide-size: 72%')
+    expect(carousel.attributes('data-fade')).toBeDefined()
+    expect(carousel.findAll('.glass-carousel-item')).toHaveLength(4)
+
+    wrapper.unmount()
+  })
 })

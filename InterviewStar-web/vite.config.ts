@@ -25,11 +25,34 @@ export default defineConfig({
     },
   },
   build: {
+    // @thegw/liquidglass-vue 单包内置 WebGL2 光学着色器与物理引擎（约 880 kB）
+    chunkSizeWarningLimit: 950,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          liquidglass: ['@thegw/liquidglass-vue'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('@thegw/liquidglass-vue') || id.includes('@ui-sdk/')) {
+            return 'liquidglass'
+          }
+          if (
+            id.includes('markdown-it') ||
+            id.includes('highlight.js') ||
+            id.includes('dompurify')
+          ) {
+            return 'markdown-vendor'
+          }
+          if (id.includes('lucide-vue-next')) {
+            return 'icons-vendor'
+          }
+          if (
+            id.includes('/vue/') ||
+            id.includes('/@vue/') ||
+            id.includes('vue-router') ||
+            id.includes('pinia')
+          ) {
+            return 'vue-vendor'
+          }
+          return undefined
         },
       },
     },

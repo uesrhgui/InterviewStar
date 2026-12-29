@@ -30,7 +30,6 @@ const userPassword = ref('')
 const checkPassword = ref('')
 const submitting = ref(false)
 const submitBtnWrap = ref<HTMLElement | null>(null)
-const currentSlide = ref(0)
 
 const orbStates: readonly { state: ThinkingOrbState; label: string; color: string }[] = [
   { state: 'thinking', label: '深度解析 JD 与简历画像…', color: '#1463df' },
@@ -49,22 +48,33 @@ const showcaseSlides = [
     id: 'rag',
     label: '双路混合检索',
     tag: 'RAG 引擎',
-    title: '上传 PDF / DOCX / Markdown，AI 自动沉淀为结构化题库',
-    detail: '支持官方精选题库与个人私有题库，Milvus 向量与 BM25 词法双路召回并结合权限复核。',
+    accent: '#1463df',
+    title: '文档上传秒级解析，AI 沉淀结构化题库',
+    detail: '支持 PDF / DOCX / Markdown 导入，Milvus 向量与 BM25 双路混合召回并复核权限。',
+  },
+  {
+    id: 'setup',
+    label: 'URL 与简历解析',
+    tag: '智能筹备',
+    accent: '#0b99b8',
+    title: '粘贴岗位链接或简历，定制专属面试考纲',
+    detail: '自动提取目标 JD 核心要求与候选人技术画像，按难度梯度动态装配题池。',
   },
   {
     id: 'interview',
     label: '实时模拟面试',
     tag: '8 阶段编排',
-    title: '像真人技术总监一样层层追问，实时打分并定位知识盲区',
-    detail: '一次性 WebSocket 安全票据建连，支持 10 分钟断线重连，绝不伪造参考答案与评分。',
+    accent: '#0d9488',
+    title: '真人总监级层层追问，实时评分定位盲区',
+    detail: '一次性安全票据 WebSocket 双工建连，支持语音作答与 10 分钟断线无感重连。',
   },
   {
     id: 'growth',
-    label: '长期成长闭环',
-    tag: '成长档案',
-    title: '每次面试自动沉淀薄弱点、能力雷达图与 365 天打卡轨迹',
-    detail: '一键导出完整 Markdown 复盘档案，配合前端刷题掌握度与笔记打造持续提分闭环。',
+    label: '雷达图与复盘档案',
+    tag: '成长闭环',
+    accent: '#4f46e5',
+    title: '五维能力雷达图评估，沉淀长期提分轨迹',
+    detail: '自动归档逐题快照、薄弱点预警与 365 天打卡热力图，一键导出 Markdown 复盘。',
   },
 ] as const
 
@@ -247,38 +257,46 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 核心能力轮播：100% 宽度居中展示，左右留出箭头安全间距避免遮挡文字与偏置 -->
+      <!-- 核心能力轮播：72% 居中窄卡 + 左右两侧渐隐露出前后相邻卡片 + 4 卡无缝首尾循环 -->
       <div class="pt-1">
         <GlassCarousel
-          v-model="currentSlide"
           :items="showcaseSlides"
           label="InterviewStar 核心能力展示"
-          :height="156"
-          slide-size="100%"
-          :fade="false"
+          slide-size="72%"
+          :fade="true"
           :loop="true"
           :autoplay="!appearance.reducedMotion"
           :interval="5200"
           :labels="{ previous: '上一条', next: '下一条', pages: '能力页码' }"
+          data-testid="login-showcase-carousel"
         >
           <template #default="{ item }">
-            <div class="h-full px-11 sm:px-13">
-              <div
-                class="flex h-full flex-col justify-between rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-4 py-3.5 text-[var(--is-text-primary)] sm:px-5 sm:py-4"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-semibold text-[var(--is-accent-primary)]">
-                    {{ item.tag }}
-                  </span>
-                  <span class="text-xs text-[var(--is-text-muted)]">{{ item.label }}</span>
-                </div>
-                <h2 class="m-0 text-sm font-bold leading-snug text-[var(--is-text-primary)] sm:text-base">
-                  {{ item.title }}
-                </h2>
-                <p class="m-0 text-xs leading-relaxed text-[var(--is-text-secondary)]">
-                  {{ item.detail }}
-                </p>
+            <div
+              class="flex h-full min-h-[144px] flex-col justify-between rounded-[22px] border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-5 py-4 text-[var(--is-text-primary)]"
+              :style="{
+                backgroundImage: `radial-gradient(circle at 92% 12%, color-mix(in srgb, ${item.accent} 13%, transparent) 0%, transparent 56%)`,
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                  :style="{
+                    backgroundColor: `color-mix(in srgb, ${item.accent} 13%, transparent)`,
+                    color: item.accent,
+                  }"
+                >
+                  {{ item.tag }}
+                </span>
+                <span class="text-[11px] font-medium text-[var(--is-text-muted)]">
+                  {{ item.label }}
+                </span>
               </div>
+              <h2 class="m-0 text-sm font-bold leading-snug text-[var(--is-text-primary)] sm:text-[15px]">
+                {{ item.title }}
+              </h2>
+              <p class="m-0 text-xs leading-relaxed text-[var(--is-text-secondary)]">
+                {{ item.detail }}
+              </p>
             </div>
           </template>
         </GlassCarousel>
