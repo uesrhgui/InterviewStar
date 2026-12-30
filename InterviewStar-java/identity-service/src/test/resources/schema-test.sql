@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS user_study_goal;
 DROP TABLE IF EXISTS interview_quota_reservation;
 DROP TABLE IF EXISTS membership_renewal_log;
 DROP TABLE IF EXISTS interview_quota_usage;
@@ -57,5 +58,17 @@ CREATE TABLE interview_quota_reservation (
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     UNIQUE (reservation_key),
+    FOREIGN KEY (user_id) REFERENCES users (id)
+);
+
+CREATE TABLE user_study_goal (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    target_role VARCHAR(128) NOT NULL,
+    target_date DATE NULL,
+    daily_question_goal INT NOT NULL DEFAULT 5,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE (user_id),
     FOREIGN KEY (user_id) REFERENCES users (id)
 );

@@ -12,14 +12,6 @@ export interface LocalQuestionMeta {
   bankId?: number
 }
 
-export interface LocalOrderRecord {
-  orderNo: string
-  planName: string
-  amountFen: number
-  status: 'PENDING' | 'PAID'
-  createdAt: string
-}
-
 export interface StudyTarget {
   targetRole: string
   targetDate: string
@@ -32,7 +24,6 @@ interface UserLocalBucket {
   mastery: Record<number, MasteryLevel>
   notes: Record<number, string>
   questionMeta: Record<number, LocalQuestionMeta>
-  orders: LocalOrderRecord[]
   target: StudyTarget
 }
 
@@ -42,7 +33,6 @@ const DEFAULT_BUCKET: UserLocalBucket = {
   mastery: {},
   notes: {},
   questionMeta: {},
-  orders: [],
   target: {
     targetRole: 'Java / AI 后端工程师',
     targetDate: '2027-03-15',
@@ -66,7 +56,6 @@ function loadBucket(userId?: number): UserLocalBucket {
       notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
       questionMeta:
         parsed.questionMeta && typeof parsed.questionMeta === 'object' ? parsed.questionMeta : {},
-      orders: Array.isArray(parsed.orders) ? parsed.orders : [],
       target: {
         ...DEFAULT_BUCKET.target,
         ...(parsed.target ?? {}),
@@ -187,11 +176,6 @@ export const usePracticeLocalStore = defineStore('practiceLocal', () => {
     bucket.value.notes = nextNotes
   }
 
-  function recordOrder(order: LocalOrderRecord) {
-    const filtered = bucket.value.orders.filter((item) => item.orderNo !== order.orderNo)
-    bucket.value.orders = [order, ...filtered].slice(0, 20)
-  }
-
   function updateStudyTarget(partial: Partial<StudyTarget>) {
     bucket.value.target = {
       ...bucket.value.target,
@@ -209,7 +193,6 @@ export const usePracticeLocalStore = defineStore('practiceLocal', () => {
     toggleMistake,
     setMastery,
     setNote,
-    recordOrder,
     updateStudyTarget,
   }
 })

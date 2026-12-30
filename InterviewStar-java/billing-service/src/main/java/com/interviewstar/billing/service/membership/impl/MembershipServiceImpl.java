@@ -1,6 +1,7 @@
 package com.interviewstar.billing.service.membership.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.interviewstar.billing.common.exception.BusinessException;
 import com.interviewstar.billing.common.exception.ErrorCode;
 import com.interviewstar.billing.config.PlatformProperties;
@@ -19,7 +20,9 @@ import com.interviewstar.contracts.identity.MembershipStatusDTO;
 import feign.FeignException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +45,9 @@ public class MembershipServiceImpl implements MembershipService {
     private static final String PENDING = "PENDING";
     private static final String PAID = "PAID";
     private static final String ENABLED = "ENABLED";
+    private static final int MAX_PAGE_SIZE = 50;
+    private static final Set<String> ALLOWED_ORDER_STATUSES =
+            Set.of(PENDING, PAID, "CLOSED", "REFUNDED");
 
     private final MembershipOrderMapper orderMapper;
     private final IdentityAccessClient identityAccessClient;
@@ -78,6 +84,43 @@ public class MembershipServiceImpl implements MembershipService {
             throw new BusinessException(ErrorCode.OPERATION_ERROR, "会员订单创建失败");
         }
         return toOrderView(order);
+    }
+
+    /**
+     * 分页查询当前登录用户本人的会员订单历史，严格按 user_id 隔离并支持状态筛选。
+     *
+     * @param user 当前登录用户
+     * @param page 页码，从 1 开始
+     * @param size 每页条数，1 到 50
+     * @param status 可选状态筛选
+     * @return 会员订单视图分页
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    @Override
+    public Page<MembershipOrderVO> listOrders(User user, int page, int size, String status) {
+        requireValidUser(user);
+        if (page < 1) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "页码必须大于等于 1");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "每页条数需在 1 到 50 之间");
+        }
+        QueryWrapper<MembershipOrder> wrapper = new QueryWrapper<MembershipOrder>()
+                .eq("user_id", user.getId())
+                .orderByDesc("created_at", "id");
+        if (status != null && !status.isBlank()) {
+            String normalizedStatus = status.trim().toUpperCase(Locale.ROOT);
+            if (!ALLOWED_ORDER_STATUSES.contains(normalizedStatus)) {
+                throw new BusinessException(ErrorCode.PARAMS_ERROR, "不支持的订单状态筛选");
+            }
+            wrapper.eq("status", normalizedStatus);
+        }
+        Page<MembershipOrder> orderPage = orderMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<MembershipOrderVO> result = new Page<>(
+                orderPage.getCurrent(), orderPage.getSize(), orderPage.getTotal());
+        result.setRecords(orderPage.getRecords().stream().map(this::toOrderView).toList());
+        return result;
     }
 
     /**
@@ -225,6 +268,8 @@ public class MembershipServiceImpl implements MembershipService {
      *
      * @param order 会员订单
      * @return 订单视图
+     * @author juntroy
+     * 了解我：www.junnote.cn
      */
     private MembershipOrderVO toOrderView(MembershipOrder order) {
         MembershipOrderVO view = new MembershipOrderVO();
@@ -236,6 +281,7 @@ public class MembershipServiceImpl implements MembershipService {
         view.setChannel(order.getChannel());
         view.setStatus(order.getStatus());
         view.setCreatedAt(order.getCreatedAt());
+        view.setPaidAt(order.getPaidAt());
         return view;
     }
 }

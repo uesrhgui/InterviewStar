@@ -346,6 +346,8 @@ export interface MembershipStatus {
   mockPaymentEnabled: boolean
 }
 
+export type MembershipOrderStatus = 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED'
+
 export interface MembershipOrder {
   orderNo: string
   planCode: string
@@ -353,8 +355,15 @@ export interface MembershipOrder {
   amountFen: number
   durationDays: number
   channel: 'MOCK' | 'WECHAT' | 'ALIPAY'
-  status: 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED'
+  status: MembershipOrderStatus
   createdAt?: string
+  paidAt?: string
+}
+
+export interface MembershipOrderQuery {
+  page?: number
+  size?: number
+  status?: MembershipOrderStatus | ''
 }
 
 export interface AdminOperationLog {

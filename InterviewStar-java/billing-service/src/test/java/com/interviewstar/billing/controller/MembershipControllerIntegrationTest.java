@@ -182,6 +182,99 @@ class MembershipControllerIntegrationTest {
     }
 
     /**
+     * 验证本人订单历史分页接口按 user_id 严格隔离，支持状态筛选、分页与参数边界校验。
+     *
+     * @throws Exception 请求或 JSON 解析失败时抛出
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    @Test
+    void listOrdersReturnsOnlyOwnedRecordsWithPaginationAndStatusFilter() throws Exception {
+        long ownerId = insertUser("order_history_owner", "USER", null);
+        long strangerId = insertUser("order_history_stranger", "USER", null);
+        long adminId = insertUser("order_history_admin", "ADMIN", null);
+        String ownerToken = bearer(ownerId, "order_history_owner", "USER");
+        String strangerToken = bearer(strangerId, "order_history_stranger", "USER");
+        String adminToken = bearer(adminId, "order_history_admin", "ADMIN");
+
+        mockMvc.perform(get("/api/v1/membership/orders"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(40100));
+
+        String paidOrderNo = createOrder(ownerToken);
+        mockMvc.perform(post("/api/v1/membership/orders/{orderNo}/mock-pay", paidOrderNo)
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk());
+        String pendingOrderNo = createOrder(ownerToken);
+        String strangerOrderNo = createOrder(strangerToken);
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.total").value(0))
+                .andExpect(jsonPath("$.data.records").isEmpty());
+
+        MvcResult listResult = mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.current").value(1))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andReturn();
+        JsonNode records = responseJson(listResult).path("data").path("records");
+        assertThat(records).hasSize(2);
+        assertThat(records.get(0).path("orderNo").asText()).isEqualTo(pendingOrderNo);
+        assertThat(records.get(0).path("status").asText()).isEqualTo("PENDING");
+        assertThat(records.get(0).path("paidAt").isNull()).isTrue();
+        assertThat(records.get(1).path("orderNo").asText()).isEqualTo(paidOrderNo);
+        assertThat(records.get(1).path("status").asText()).isEqualTo("PAID");
+        assertThat(records.get(1).path("paidAt").isTextual()).isTrue();
+        assertThat(records.toString()).doesNotContain(strangerOrderNo);
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("status", "PAID"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].orderNo").value(paidOrderNo));
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("status", "pending"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].orderNo").value(pendingOrderNo));
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("page", "2")
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records[0].orderNo").value(paidOrderNo));
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("page", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000));
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("size", "51"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000));
+
+        mockMvc.perform(get("/api/v1/membership/orders")
+                        .header("Authorization", ownerToken)
+                        .param("status", "INVALID"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000));
+    }
+
+    /**
      * 验证有效会员重复购买时经 Identity 在现有到期时间基础上继续顺延 30 天。
      *
      * @throws Exception 请求或 JSON 解析失败时抛出

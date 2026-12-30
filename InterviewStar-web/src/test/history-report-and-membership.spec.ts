@@ -7,7 +7,7 @@ import App from '@/App.vue'
 import { sweepAdapter } from '@/composables/useSweepNavigation'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
-import { usePracticeLocalStore } from '@/stores/practiceLocal'
+import type { MembershipOrder } from '@/api/types'
 
 function jsonOk(data: unknown) {
   return new Response(JSON.stringify({ code: 0, message: 'ok', data }), {
@@ -274,13 +274,15 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
     wrapper.unmount()
   })
 
-  it('会员中心支持创建订单、右滑确认模拟支付、触发 sweepPage 解锁并同步本地订单记录', async () => {
+  it('会员中心支持创建订单、右滑确认模拟支付、触发 sweepPage 解锁并刷新服务端订单历史', async () => {
     const sweepSpy = vi.spyOn(sweepAdapter, 'run').mockImplementation((options) => {
       void options.change()
       return true
     })
 
     let paid = false
+    const serverOrders: MembershipOrder[] = []
+
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       if (url.endsWith('/membership/me')) {
@@ -300,8 +302,21 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
           mockPaymentEnabled: true,
         })
       }
-      if (url.endsWith('/membership/orders') && init?.method === 'POST') {
+      if (url.includes('/membership/orders') && (!init?.method || init.method === 'GET')) {
+        const parsed = new URL(url, 'http://localhost')
+        const statusFilter = parsed.searchParams.get('status')
+        const filtered = statusFilter
+          ? serverOrders.filter((item) => item.status === statusFilter)
+          : serverOrders
         return jsonOk({
+          records: filtered,
+          total: filtered.length,
+          current: 1,
+          size: 6,
+        })
+      }
+      if (url.endsWith('/membership/orders') && init?.method === 'POST') {
+        const created: MembershipOrder = {
           orderNo: 'ORD202612280001',
           planCode: 'monthly',
           planName: '面试星月度 VIP',
@@ -310,10 +325,17 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
           channel: 'MOCK',
           status: 'PENDING',
           createdAt: '2026-12-28T20:00:00',
-        })
+        }
+        serverOrders.unshift(created)
+        return jsonOk(created)
       }
       if (url.endsWith('/membership/orders/ORD202612280001/mock-pay') && init?.method === 'POST') {
         paid = true
+        serverOrders[0] = {
+          ...serverOrders[0]!,
+          status: 'PAID',
+          paidAt: '2026-12-28T20:01:00',
+        }
         return jsonOk({
           memberActive: true,
           memberExpireAt: '2027-01-28T20:00:00',
@@ -362,14 +384,14 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
     await flushPromises()
 
     expect(wrapper.get('[data-testid="membership-status-badge"]').text()).toContain('免费基础版')
+    expect(wrapper.get('[data-testid="membership-order-history-card"]').text()).not.toContain('本地持久化记录')
 
     // 点击开通 VIP 创建订单
     await wrapper.get('[data-testid="create-vip-order-btn"]').trigger('click')
     await flushPromises()
 
-    const practiceLocal = usePracticeLocalStore()
-    expect(practiceLocal.bucket.orders[0]?.orderNo).toBe('ORD202612280001')
-    expect(practiceLocal.bucket.orders[0]?.status).toBe('PENDING')
+    expect(wrapper.get('[data-testid="order-total-badge"]').text()).toContain('共 1 笔')
+    expect(wrapper.get('[data-testid="order-status-ORD202612280001"]').text()).toBe('待支付')
     expect(wrapper.find('[data-testid="mock-checkout-card"]').exists()).toBe(true)
 
     // 触发滑动确认模拟支付
@@ -379,7 +401,109 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
     expect(sweepSpy).toHaveBeenCalledTimes(1)
     expect(wrapper.get('[data-testid="membership-status-badge"]').text()).toContain('VIP 会员生效中')
     expect(wrapper.get('[data-testid="membership-quota-card"]').text()).toContain('剩余 2 / 3 次')
-    expect(practiceLocal.bucket.orders[0]?.status).toBe('PAID')
+    expect(wrapper.get('[data-testid="order-status-ORD202612280001"]').text()).toBe('已支付')
+    expect(wrapper.get('[data-testid="order-row-ORD202612280001"]').text()).toContain('支付于 2026-12-28 20:01')
+
+    wrapper.unmount()
+  })
+
+  it('会员中心支持按状态筛选服务端订单列表并从待支付历史订单恢复收银台续付', async () => {
+    const requestedOrderUrls: string[] = []
+    const fixtures: MembershipOrder[] = [
+      {
+        orderNo: 'MS_PENDING_02',
+        planCode: 'monthly',
+        planName: '面试星月度 VIP',
+        amountFen: 1990,
+        durationDays: 30,
+        channel: 'MOCK',
+        status: 'PENDING',
+        createdAt: '2026-12-30T19:30:00',
+      },
+      {
+        orderNo: 'MS_PAID_01',
+        planCode: 'monthly',
+        planName: '面试星月度 VIP',
+        amountFen: 1990,
+        durationDays: 30,
+        channel: 'MOCK',
+        status: 'PAID',
+        createdAt: '2026-11-30T10:00:00',
+        paidAt: '2026-11-30T10:01:00',
+      },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/membership/me')) {
+        return jsonOk({
+          memberActive: false,
+          usageMonth: '2026-12',
+          monthlyInterviewUsed: 0,
+          monthlyInterviewLimit: 1,
+          monthlyInterviewRemaining: 1,
+          memberMonthlyInterviews: 3,
+          unlimited: false,
+          planCode: 'monthly',
+          planName: '面试星月度 VIP',
+          priceFen: 1990,
+          durationDays: 30,
+          mockPaymentEnabled: true,
+        })
+      }
+      if (url.includes('/membership/orders')) {
+        requestedOrderUrls.push(url)
+        const parsed = new URL(url, 'http://localhost')
+        const statusFilter = parsed.searchParams.get('status')
+        const filtered = statusFilter
+          ? fixtures.filter((item) => item.status === statusFilter)
+          : fixtures
+        return jsonOk({
+          records: filtered,
+          total: filtered.length,
+          current: 1,
+          size: 6,
+        })
+      }
+      return jsonOk({})
+    })
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('jwt-f5-5', { id: 37, userName: '续付用户', userRole: 'USER' })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/membership')
+    await router.isReady()
+
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          GlassToaster: true,
+          GlassSlideToConfirm: GlassSlideToConfirmStub,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="order-total-badge"]').text()).toContain('共 2 笔')
+    expect(wrapper.find('[data-testid="order-row-MS_PENDING_02"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="order-row-MS_PAID_01"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="order-filter-PENDING"]').trigger('click')
+    await flushPromises()
+
+    expect(requestedOrderUrls.some((u) => u.includes('status=PENDING'))).toBe(true)
+    expect(wrapper.get('[data-testid="order-total-badge"]').text()).toContain('共 1 笔')
+    expect(wrapper.find('[data-testid="order-row-MS_PAID_01"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="resume-order-MS_PENDING_02"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="mock-checkout-card"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="checkout-order-no"]').text()).toBe('MS_PENDING_02')
 
     wrapper.unmount()
   })

@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS user_question_practice;
 DROP TABLE IF EXISTS question_index_outbox;
 DROP TABLE IF EXISTS question_import_task;
 DROP TABLE IF EXISTS question_bank_question;
@@ -110,4 +111,18 @@ CREATE TABLE question_index_outbox (
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     processed_at TIMESTAMP(3) NULL
+);
+
+CREATE TABLE user_question_practice (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    question_id BIGINT NOT NULL,
+    favorited TINYINT NOT NULL DEFAULT 0,
+    mistake TINYINT NOT NULL DEFAULT 0,
+    mastery VARCHAR(16) NOT NULL DEFAULT 'UNSEEN',
+    note_content TEXT NULL,
+    last_practiced_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE (user_id, question_id)
 );

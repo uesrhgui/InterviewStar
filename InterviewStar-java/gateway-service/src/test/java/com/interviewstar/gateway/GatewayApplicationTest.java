@@ -217,7 +217,10 @@ class GatewayApplicationTest {
     }
 
     /**
-     * 验证题库、题目、导入和官方题库加题路由优先命中 Content Service，高于 Admin 和 core。
+     * 验证题库、题目、刷题练习、导入和官方题库加题路由优先命中 Content Service，高于 Admin 和 core。
+     *
+     * @author juntroy
+     * 了解我：www.junnote.cn
      */
     @Test
     void contentRoutesTargetContentServiceBeforeAdminAndCore() {
@@ -239,6 +242,8 @@ class GatewayApplicationTest {
                 "lb://interviewstar-content", "/api/v1/questions/**", -20);
         assertRouteContainsPath(definitions, "interviewstar-content-rest",
                 "lb://interviewstar-content", "/api/v1/imports/**", -20);
+        assertRouteContainsPath(definitions, "interviewstar-content-rest",
+                "lb://interviewstar-content", "/api/v1/practice/**", -20);
         assertRouteContainsPath(definitions, "interviewstar-content-legacy",
                 "lb://interviewstar-content", "/api/v1/questionBank/**", -20);
         assertRouteContainsPath(definitions, "interviewstar-content-legacy",

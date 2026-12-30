@@ -80,6 +80,8 @@ CREATE TABLE interview_session (
     position VARCHAR(256) NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'INIT',
     selected_bank_ids_json TEXT NULL,
+    interviewer_style VARCHAR(24) NOT NULL DEFAULT 'GENTLE',
+    target_question_count INT NULL,
     candidate_profile TEXT NULL,
     error_code VARCHAR(64) NULL,
     model_name VARCHAR(64) NULL,
@@ -126,6 +128,7 @@ CREATE TABLE interview_report (
     weaknesses_json TEXT NULL,
     report_json TEXT NULL,
     review_plan_json TEXT NULL,
+    completed_topics_json TEXT NULL,
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     deleted TINYINT NOT NULL DEFAULT 0

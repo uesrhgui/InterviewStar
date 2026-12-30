@@ -11,11 +11,14 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Crown,
   Gift,
   LockOpen,
   Receipt,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-vue-next'
@@ -23,27 +26,40 @@ import { ApiError } from '@/api/client'
 import {
   createMembershipOrder,
   getMembershipStatus,
+  listMembershipOrders,
   mockPayMembershipOrder,
 } from '@/api/membership'
-import type { MembershipOrder, MembershipStatus } from '@/api/types'
+import type { MembershipOrder, MembershipOrderStatus, MembershipStatus } from '@/api/types'
 import QuotaRingSvg from '@/components/charts/QuotaRingSvg.vue'
 import { sweepAdapter } from '@/composables/useSweepNavigation'
 import { dispatchGlassRefreshNow, useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
-import { usePracticeLocalStore } from '@/stores/practiceLocal'
 
 const VIP_SWEEP_COLORS = ['#92400e', '#d97706', '#fbbf24', '#fef3c7'] as const
+const ORDER_PAGE_SIZE = 6
+const ORDER_FILTER_TABS: Array<{ label: string; value: MembershipOrderStatus | '' }> = [
+  { label: '全部', value: '' },
+  { label: '待支付', value: 'PENDING' },
+  { label: '已支付', value: 'PAID' },
+]
 
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
-const practiceLocal = usePracticeLocalStore()
 
 const loading = ref(true)
 const creatingOrder = ref(false)
+const ordersLoading = ref(true)
 const membership = ref<MembershipStatus | null>(null)
 const pendingOrder = ref<MembershipOrder | null>(null)
 const checkoutCardRef = ref<HTMLElement | null>(null)
+
+const orders = ref<MembershipOrder[]>([])
+const orderTotal = ref(0)
+const orderPage = ref(1)
+const orderStatusFilter = ref<MembershipOrderStatus | ''>('')
+
+const totalOrderPages = computed(() => Math.max(1, Math.ceil(orderTotal.value / ORDER_PAGE_SIZE)))
 
 const formattedPrice = computed(() => {
   const fen = membership.value?.priceFen ?? 1990
@@ -85,6 +101,37 @@ function formatFen(fen: number): string {
   return (fen / 100).toFixed(2)
 }
 
+function formatChannel(channel?: string): string {
+  if (channel === 'WECHAT') return '微信支付'
+  if (channel === 'ALIPAY') return '支付宝'
+  return '模拟收银台'
+}
+
+function orderStatusMeta(status: MembershipOrderStatus) {
+  switch (status) {
+    case 'PAID':
+      return {
+        label: '已支付',
+        cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+      }
+    case 'CLOSED':
+      return {
+        label: '已关闭',
+        cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
+      }
+    case 'REFUNDED':
+      return {
+        label: '已退款',
+        cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+      }
+    default:
+      return {
+        label: '待支付',
+        cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      }
+  }
+}
+
 async function loadStatus() {
   loading.value = true
   try {
@@ -98,6 +145,40 @@ async function loadStatus() {
   } finally {
     loading.value = false
   }
+}
+
+async function loadOrders(targetPage = orderPage.value) {
+  ordersLoading.value = true
+  try {
+    const res = await listMembershipOrders({
+      page: targetPage,
+      size: ORDER_PAGE_SIZE,
+      status: orderStatusFilter.value,
+    })
+    orders.value = Array.isArray(res?.records) ? res.records : []
+    orderTotal.value = typeof res?.total === 'number' ? res.total : orders.value.length
+    orderPage.value = typeof res?.current === 'number' ? res.current : targetPage
+  } catch (err) {
+    toast({
+      title: '获取会员订单记录失败',
+      description: err instanceof ApiError ? err.message : '请稍后重试',
+      type: 'error',
+    })
+  } finally {
+    ordersLoading.value = false
+  }
+}
+
+async function handleFilterOrders(status: MembershipOrderStatus | '') {
+  if (orderStatusFilter.value === status && !ordersLoading.value) return
+  orderStatusFilter.value = status
+  await loadOrders(1)
+}
+
+async function handleOrderPageChange(delta: number) {
+  const next = orderPage.value + delta
+  if (next < 1 || next > totalOrderPages.value || ordersLoading.value) return
+  await loadOrders(next)
 }
 
 async function handleCreateOrder() {
@@ -117,13 +198,10 @@ async function handleCreateOrder() {
     const order = await createMembershipOrder(planCode)
     pendingOrder.value = order
 
-    practiceLocal.recordOrder({
-      orderNo: order.orderNo,
-      planName: order.planName || membership.value?.planName || '月度 VIP 会员',
-      amountFen: order.amountFen,
-      status: order.status === 'PAID' ? 'PAID' : 'PENDING',
-      createdAt: order.createdAt || new Date().toISOString(),
-    })
+    if (orderStatusFilter.value === 'PAID') {
+      orderStatusFilter.value = ''
+    }
+    await loadOrders(1)
 
     toast({
       title: '会员订单已创建',
@@ -141,17 +219,17 @@ async function handleCreateOrder() {
   }
 }
 
-function resumeLocalPendingOrder(orderNo: string, planName: string, amountFen: number) {
+function resumePendingOrder(order: MembershipOrder) {
   if (membership.value && !membership.value.mockPaymentEnabled) return
   pendingOrder.value = {
-    orderNo,
-    planCode: membership.value?.planCode || 'monthly',
-    planName,
-    amountFen,
-    durationDays: membership.value?.durationDays ?? 30,
-    channel: 'MOCK',
-    status: 'PENDING',
+    ...order,
+    planCode: order.planCode || membership.value?.planCode || 'monthly',
+    planName: order.planName || membership.value?.planName || '月度 VIP 会员',
+    durationDays: order.durationDays || membership.value?.durationDays || 30,
   }
+  void nextTick(() => {
+    checkoutCardRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  })
 }
 
 async function handleSlideMockPay() {
@@ -163,14 +241,7 @@ async function handleSlideMockPay() {
   const applyUnlockState = async () => {
     membership.value = updatedStatus
     pendingOrder.value = null
-    practiceLocal.recordOrder({
-      orderNo: order.orderNo,
-      planName: order.planName || updatedStatus.planName || '月度 VIP 会员',
-      amountFen: order.amountFen,
-      status: 'PAID',
-      createdAt: order.createdAt || new Date().toISOString(),
-    })
-    await auth.hydrateUser(true)
+    await Promise.all([auth.hydrateUser(true), loadOrders(orderPage.value)])
     await nextTick()
     dispatchGlassRefreshNow()
   }
@@ -209,7 +280,7 @@ function handleSlidePayError(err: unknown) {
 }
 
 onMounted(() => {
-  void loadStatus()
+  void Promise.all([loadStatus(), loadOrders(1)])
 })
 </script>
 
@@ -381,7 +452,7 @@ onMounted(() => {
               class="cursor-pointer border-0 bg-transparent p-0 text-xs text-[var(--is-text-muted)] hover:underline"
               @click="pendingOrder = null"
             >
-              暂不支付，稍后在下方本地订单记录继续
+              暂不支付，稍后在下方订单记录中继续完成
             </button>
           </div>
         </div>
@@ -509,67 +580,136 @@ onMounted(() => {
       </GlassCard>
     </div>
 
-    <!-- E7 前端先行扩展：本地订单历史记录面板 -->
+    <!-- 服务端真实会员订单历史记录面板 -->
     <GlassCard
       :tint="appearance.cardTint"
       :blur="appearance.cardBlur"
       except="[data-glass-host]"
       class="space-y-4 rounded-3xl p-6"
-      data-testid="local-order-history-card"
+      data-testid="membership-order-history-card"
     >
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <Receipt :size="17" class="text-[var(--is-accent-primary)]" aria-hidden="true" />
-          <h2 class="m-0 font-display text-base font-bold">本机订单记录</h2>
+          <h2 class="m-0 font-display text-base font-bold">会员订单记录</h2>
+          <span
+            class="rounded-full border border-[var(--is-border-subtle)] bg-[var(--is-bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--is-text-muted)]"
+            data-testid="order-total-badge"
+          >
+            共 {{ orderTotal }} 笔
+          </span>
         </div>
-        <span class="rounded-full border border-[var(--is-border-subtle)] bg-[var(--is-bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--is-text-muted)]">
-          本地持久化记录 · 待 billing-service 订单列表接口适配
-        </span>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            v-for="tab in ORDER_FILTER_TABS"
+            :key="tab.value || 'ALL'"
+            type="button"
+            class="is-nav-pill text-xs"
+            :class="orderStatusFilter === tab.value ? 'is-nav-pill--active' : ''"
+            :data-testid="`order-filter-${tab.value || 'ALL'}`"
+            @click="handleFilterOrders(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
+
+          <button
+            type="button"
+            class="is-nav-pill text-xs"
+            :disabled="ordersLoading"
+            aria-label="刷新订单列表"
+            data-testid="refresh-orders-btn"
+            @click="loadOrders(orderPage)"
+          >
+            <RefreshCw :size="13" :class="ordersLoading ? 'animate-spin' : ''" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <div v-if="practiceLocal.bucket.orders.length" class="space-y-2.5">
+      <div v-if="ordersLoading && !orders.length" class="py-4 text-xs text-[var(--is-text-muted)]">
+        正在加载订单记录…
+      </div>
+
+      <div v-else-if="orders.length" class="space-y-2.5">
         <div
-          v-for="ord in practiceLocal.bucket.orders"
+          v-for="ord in orders"
           :key="ord.orderNo"
           class="flex flex-col justify-between gap-2 rounded-2xl border border-[var(--is-border-subtle)] bg-[var(--is-surface-paper)] px-4 py-3 text-xs sm:flex-row sm:items-center"
+          :data-testid="`order-row-${ord.orderNo}`"
         >
           <div class="space-y-0.5">
             <div class="flex flex-wrap items-center gap-2">
               <strong class="text-[var(--is-text-primary)]">{{ ord.planName }}</strong>
+              <span class="rounded-full border border-[var(--is-border-subtle)] px-2 py-0.5 text-[10px] text-[var(--is-text-muted)]">
+                +{{ ord.durationDays || 30 }} 天 · {{ formatChannel(ord.channel) }}
+              </span>
               <code class="font-mono text-[11px] text-[var(--is-text-muted)]">{{ ord.orderNo }}</code>
             </div>
-            <div class="flex items-center gap-1 text-[11px] text-[var(--is-text-muted)]">
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--is-text-muted)]">
               <Clock :size="11" aria-hidden="true" />
-              <span>{{ formatDateTime(ord.createdAt) }}</span>
+              <span>创建于 {{ formatDateTime(ord.createdAt) }}</span>
+              <span v-if="ord.paidAt">· 支付于 {{ formatDateTime(ord.paidAt) }}</span>
             </div>
           </div>
 
           <div class="flex items-center gap-3">
-            <strong class="font-mono text-sm">¥{{ formatFen(ord.amountFen) }}</strong>
+            <strong class="font-mono text-sm tabular-nums">¥{{ formatFen(ord.amountFen) }}</strong>
             <span
               class="rounded-full px-2.5 py-0.5 text-[11px] font-bold"
-              :class="
-                ord.status === 'PAID'
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-              "
+              :class="orderStatusMeta(ord.status).cls"
+              :data-testid="`order-status-${ord.orderNo}`"
             >
-              {{ ord.status === 'PAID' ? '已支付' : '待支付' }}
+              {{ orderStatusMeta(ord.status).label }}
             </span>
             <button
               v-if="ord.status === 'PENDING' && (!membership || membership.mockPaymentEnabled)"
               type="button"
-              class="is-nav-pill"
-              @click="resumeLocalPendingOrder(ord.orderNo, ord.planName, ord.amountFen)"
+              class="is-nav-pill text-xs"
+              :data-testid="`resume-order-${ord.orderNo}`"
+              @click="resumePendingOrder(ord)"
             >
               继续支付
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="orderTotal > ORDER_PAGE_SIZE"
+          class="flex items-center justify-between pt-2 text-xs text-[var(--is-text-muted)]"
+          data-testid="order-pagination"
+        >
+          <span>第 {{ orderPage }} / {{ totalOrderPages }} 页</span>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="is-nav-pill text-xs"
+              :disabled="orderPage <= 1 || ordersLoading"
+              data-testid="order-prev-page-btn"
+              @click="handleOrderPageChange(-1)"
+            >
+              <ChevronLeft :size="13" aria-hidden="true" />
+              <span>上一页</span>
+            </button>
+            <button
+              type="button"
+              class="is-nav-pill text-xs"
+              :disabled="orderPage >= totalOrderPages || ordersLoading"
+              data-testid="order-next-page-btn"
+              @click="handleOrderPageChange(1)"
+            >
+              <span>下一页</span>
+              <ChevronRight :size="13" aria-hidden="true" />
             </button>
           </div>
         </div>
       </div>
 
       <p v-else class="m-0 text-xs text-[var(--is-text-muted)]">
-        当前浏览器尚未发起过会员订单；创建订单后将在此处保留订单流水号与支付状态。
+        {{
+          orderStatusFilter
+            ? '当前筛选状态下暂无会员订单记录。'
+            : '暂无会员购买记录；开通或续期 VIP 后可在此查看订单流水或继续完成待支付订单。'
+        }}
       </p>
     </GlassCard>
   </section>
