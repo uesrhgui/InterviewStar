@@ -103,6 +103,7 @@ class UserControllerIntegrationTest {
         jdbcTemplate.update("DELETE FROM interview_quota_reservation");
         jdbcTemplate.update("DELETE FROM membership_renewal_log");
         jdbcTemplate.update("DELETE FROM interview_quota_usage");
+        jdbcTemplate.update("DELETE FROM user_study_goal");
         jdbcTemplate.update("DELETE FROM users");
         valueOperations = mock(ValueOperations.class);
         signedBits = new HashSet<>();

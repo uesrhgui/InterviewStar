@@ -52,6 +52,20 @@ export interface UserPasswordUpdateInput {
   checkPassword: string
 }
 
+export interface UserStudyGoal {
+  configured: boolean
+  targetRole: string
+  targetDate?: string | null
+  dailyGoal: number
+  updatedAt?: string | null
+}
+
+export interface UserStudyGoalInput {
+  targetRole: string
+  targetDate?: string | null
+  dailyGoal: number
+}
+
 export interface ManagedUser {
   id: number
   userAccount: string
@@ -318,6 +332,7 @@ export interface InterviewReport {
       desc?: string
     }>
   }
+  completedTopics?: string[]
   createdAt: string
 }
 

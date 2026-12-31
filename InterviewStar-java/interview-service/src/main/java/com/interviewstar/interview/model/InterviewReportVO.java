@@ -23,5 +23,6 @@ public class InterviewReportVO {
     private List<String> weaknesses;
     private JsonNode report;
     private JsonNode reviewPlan;
+    private List<String> completedTopics;
     private LocalDateTime createdAt;
 }

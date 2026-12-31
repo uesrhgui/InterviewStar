@@ -3,6 +3,7 @@ package com.interviewstar.interview.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -177,6 +179,65 @@ class InterviewHistoryReportIntegrationTest {
                 .andExpect(jsonPath("$.data[0].topic").value("当前薄弱点"));
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM user_weak_point WHERE user_id = ?", Integer.class, strangerId)).isEqualTo(1);
+    }
+
+    /**
+     * 验证评估报告复习计划勾选进度支持持久化回读、去重归一化、会话所有权隔离与长度校验。
+     *
+     * @throws Exception 请求失败时抛出
+     * @author juntroy
+     * 了解我：www.junnote.cn
+     */
+    @Test
+    void reportReviewProgressIsPersistedAndOwnerScoped() throws Exception {
+        String ownerToken = bearer(ownerId, "history_owner");
+        String strangerToken = bearer(strangerId, "history_stranger");
+
+        mockMvc.perform(get("/api/v1/interviews/{id}/report", completedId)
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedTopics").isArray())
+                .andExpect(jsonPath("$.data.completedTopics").isEmpty());
+
+        mockMvc.perform(put("/api/v1/interviews/{id}/report/review-progress", completedId)
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"completedTopics\":[\" plan-0 \",\"plan-1\",\"plan-0\",\"\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0]").value("plan-0"))
+                .andExpect(jsonPath("$.data[1]").value("plan-1"));
+
+        mockMvc.perform(get("/api/v1/interviews/{id}/report", completedId)
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedTopics.length()").value(2))
+                .andExpect(jsonPath("$.data.completedTopics[0]").value("plan-0"))
+                .andExpect(jsonPath("$.data.completedTopics[1]").value("plan-1"));
+
+        mockMvc.perform(put("/api/v1/interviews/{id}/report/review-progress", completedId)
+                        .header("Authorization", strangerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"completedTopics\":[]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40400));
+
+        long sessionWithoutReport = insertSession(ownerId, "未出报告岗位", "INTERRUPTED", LocalDateTime.now());
+        mockMvc.perform(put("/api/v1/interviews/{id}/report/review-progress", sessionWithoutReport)
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"completedTopics\":[\"plan-0\"]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(40400));
+
+        String overlongTopic = "x".repeat(129);
+        mockMvc.perform(put("/api/v1/interviews/{id}/report/review-progress", completedId)
+                        .header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"completedTopics\":[\"" + overlongTopic + "\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000));
     }
 
     /**

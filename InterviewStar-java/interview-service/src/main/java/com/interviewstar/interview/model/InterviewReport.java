@@ -29,4 +29,5 @@ public class InterviewReport extends BaseEntity {
     private String weaknessesJson;
     private String reportJson;
     private String reviewPlanJson;
+    private String completedTopicsJson;
 }

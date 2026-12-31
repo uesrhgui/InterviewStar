@@ -280,4 +280,93 @@ describe('F2: 成长工作台与个人中心', () => {
 
     wrapper.unmount()
   })
+
+  it('DashboardView 求职冲刺目标支持本地旧数据静默上云与弹窗云端编辑保存', async () => {
+    localStorage.setItem(
+      'is_practice_local_v1_41',
+      JSON.stringify({
+        favorites: [1],
+        target: {
+          targetRole: '分布式系统架构师',
+          targetDate: '2027-05-01',
+          dailyGoal: 9,
+        },
+      }),
+    )
+
+    const savedGoals: Array<{ targetRole: string; targetDate: string | null; dailyGoal: number }> = []
+    let currentGoal = {
+      configured: false,
+      targetRole: 'Java / AI 后端工程师',
+      targetDate: null as string | null,
+      dailyGoal: 5,
+    }
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/user/study-goal') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body || '{}'))
+        savedGoals.push(body)
+        currentGoal = {
+          configured: true,
+          targetRole: body.targetRole,
+          targetDate: body.targetDate ?? null,
+          dailyGoal: body.dailyGoal,
+        }
+        return okJson(currentGoal)
+      }
+      if (url.endsWith('/user/study-goal')) {
+        return okJson(currentGoal)
+      }
+      if (url.includes('/user/get/sign_in') || url.includes('/users/me/weak-points')) {
+        return okJson([])
+      }
+      if (url.includes('/interviews') || url.includes('/question-banks')) {
+        return okJson({ records: [], total: 0, current: 1, size: 6 })
+      }
+      return okJson({})
+    })
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('token-goal', { id: 41, userName: '目标测试员', userRole: 'USER' })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          AppDialog: {
+            props: ['modelValue'],
+            template: '<div v-if="modelValue"><slot /><slot name="actions" /></div>',
+          },
+        },
+      },
+    })
+    await flushPromises()
+
+    // 验证旧本地自定义目标已自动迁移上云并移除“本地记录”文案
+    expect(savedGoals.length).toBe(1)
+    expect(savedGoals[0]?.targetRole).toBe('分布式系统架构师')
+    expect(wrapper.get('[data-testid="study-target-role"]').text()).toBe('分布式系统架构师')
+    expect(wrapper.get('[data-testid="study-target-sync-badge"]').text()).toBe('云端已同步')
+    expect(wrapper.text()).not.toContain('本地记录')
+
+    // 打开编辑弹窗并提交新目标
+    await wrapper.get('[data-testid="edit-target-btn"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('input[name="targetRole"]').setValue('AI Agent 平台工程师')
+    await wrapper.get('[data-testid="save-target-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(savedGoals.length).toBe(2)
+    expect(savedGoals[1]?.targetRole).toBe('AI Agent 平台工程师')
+    expect(wrapper.get('[data-testid="study-target-role"]').text()).toBe('AI Agent 平台工程师')
+
+    wrapper.unmount()
+  })
 })

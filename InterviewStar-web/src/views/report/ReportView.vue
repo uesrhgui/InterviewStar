@@ -30,7 +30,11 @@ import {
   getInterview,
   getInterviewQuestions,
 } from '@/api/interviews'
-import { deleteInterview, getInterviewReport } from '@/api/reports'
+import {
+  deleteInterview,
+  getInterviewReport,
+  updateReportReviewProgress,
+} from '@/api/reports'
 import type {
   InterviewQuestionSnapshot,
   InterviewReport,
@@ -71,6 +75,7 @@ const questionSnapshots = ref<InterviewQuestionSnapshot[]>([])
 
 const openReviewPanels = ref<string[]>([])
 const checkedPlanTopics = ref<Record<string, boolean>>({})
+const savingPlanProgress = ref(false)
 
 const exporting = ref(false)
 const deleteDialogOpen = ref(false)
@@ -80,27 +85,54 @@ function checklistStorageKey(id: number): string {
   return `is_report_plan_check_v1_${id}`
 }
 
-function loadChecklist(id: number) {
+function applyCompletedTopics(topics: string[]) {
+  const next: Record<string, boolean> = {}
+  for (const key of topics) {
+    if (typeof key === 'string' && key.trim()) {
+      next[key.trim()] = true
+    }
+  }
+  checkedPlanTopics.value = next
+}
+
+function readLegacyLocalTopics(id: number): string[] {
   try {
     const raw = localStorage.getItem(checklistStorageKey(id))
-    checkedPlanTopics.value = raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as Record<string, boolean>
+    return Object.entries(parsed)
+      .filter(([, checked]) => Boolean(checked))
+      .map(([key]) => key)
   } catch {
-    checkedPlanTopics.value = {}
+    return []
   }
 }
 
-function togglePlanTopic(topicKey: string, checked: boolean) {
+async function togglePlanTopic(topicKey: string, checked: boolean) {
+  const previous = { ...checkedPlanTopics.value }
   checkedPlanTopics.value = {
-    ...checkedPlanTopics.value,
+    ...previous,
     [topicKey]: checked,
   }
+  const nextTopics = Object.entries(checkedPlanTopics.value)
+    .filter(([, val]) => Boolean(val))
+    .map(([key]) => key)
+
+  savingPlanProgress.value = true
   try {
-    localStorage.setItem(
-      checklistStorageKey(interviewId.value),
-      JSON.stringify(checkedPlanTopics.value),
-    )
-  } catch {
-    // 本地存储受限时忽略
+    const saved = await updateReportReviewProgress(interviewId.value, nextTopics)
+    if (Array.isArray(saved)) {
+      applyCompletedTopics(saved)
+    }
+  } catch (err) {
+    checkedPlanTopics.value = previous
+    toast({
+      title: '同步复习进度失败',
+      description: err instanceof ApiError ? err.message : '请稍后重试',
+      type: 'error',
+    })
+  } finally {
+    savingPlanProgress.value = false
   }
 }
 
@@ -247,7 +279,7 @@ async function loadReportBundle(id: number) {
 
   loading.value = true
   notFound.value = false
-  loadChecklist(id)
+  checkedPlanTopics.value = {}
 
   try {
     const [repRes, sesRes, qRes] = await Promise.allSettled([
@@ -265,6 +297,36 @@ async function loadReportBundle(id: number) {
 
     if (repRes.status === 'fulfilled') {
       reportData.value = repRes.value
+      const serverTopics = Array.isArray(repRes.value.completedTopics)
+        ? repRes.value.completedTopics
+        : []
+      if (serverTopics.length > 0) {
+        applyCompletedTopics(serverTopics)
+        try {
+          localStorage.removeItem(checklistStorageKey(id))
+        } catch {
+          // 忽略存储清理异常
+        }
+      } else {
+        const legacyTopics = readLegacyLocalTopics(id)
+        if (legacyTopics.length > 0) {
+          applyCompletedTopics(legacyTopics)
+          void updateReportReviewProgress(id, legacyTopics)
+            .then((saved) => {
+              if (Array.isArray(saved)) {
+                applyCompletedTopics(saved)
+              }
+              try {
+                localStorage.removeItem(checklistStorageKey(id))
+              } catch {
+                // 忽略存储清理异常
+              }
+            })
+            .catch(() => {
+              // 静默迁移失败时不阻塞报告阅读
+            })
+        }
+      }
       const firstKey = mergedReviews.value[0]?.slotKey
       if (firstKey) {
         openReviewPanels.value = [firstKey]
@@ -694,10 +756,13 @@ onMounted(() => {
           </div>
 
           <div v-if="studyPlanList.length" class="flex items-center gap-2 text-xs">
-            <span class="rounded-full border border-[var(--is-border-subtle)] px-2 py-0.5 text-[10px] text-[var(--is-text-muted)]">
-              本地打卡进度
+            <span
+              class="rounded-full border border-[var(--is-border-subtle)] px-2 py-0.5 text-[10px] text-[var(--is-text-muted)]"
+              data-testid="report-plan-sync-badge"
+            >
+              {{ savingPlanProgress ? '正在同步…' : '云端实时同步' }}
             </span>
-            <strong class="font-mono text-[var(--is-accent-teal)]">
+            <strong class="font-mono text-[var(--is-accent-teal)]" data-testid="report-plan-progress-text">
               已完成 {{ completedPlanCount }} / {{ studyPlanList.length }} ({{ planCompletionPercent }}%)
             </strong>
           </div>
@@ -731,6 +796,7 @@ onMounted(() => {
                 :description="planItem.objective"
                 :theme="appearance.theme"
                 size="sm"
+                :data-testid="`report-plan-checkbox-${idx}`"
                 @update:model-value="togglePlanTopic(`plan-${idx}`, $event)"
               />
               <span

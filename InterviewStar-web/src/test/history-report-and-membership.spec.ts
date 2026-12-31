@@ -167,9 +167,15 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
     wrapper.unmount()
   })
 
-  it('深度评估报告页渲染综合定级、五维 SVG 雷达图、逐题复盘与复习计划打卡，并拦截危险资源链接', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  it('深度评估报告页渲染综合定级、五维 SVG 雷达图、逐题复盘与云端复习计划打卡，并拦截危险资源链接', async () => {
+    let savedTopics: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
+      if (url.endsWith('/interviews/308/report/review-progress') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body || '{}')) as { completedTopics?: string[] }
+        savedTopics = body.completedTopics ?? []
+        return jsonOk(savedTopics)
+      }
       if (url.endsWith('/interviews/308/report')) {
         return jsonOk({
           interviewId: 308,
@@ -212,6 +218,7 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
               },
             ],
           },
+          completedTopics: [],
           createdAt: '2026-12-28T18:00:00',
         })
       }
@@ -270,6 +277,14 @@ describe('F5: 面试历史档案、深度评估报告雷达图与会员权益中
     // 验证 https 链接正常渲染，javascript: 链接被拦截
     expect(wrapper.find('a[href="https://sca.aliyun.com/"]').exists()).toBe(true)
     expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
+
+    // 验证复习计划勾选调用服务端 PUT /report/review-progress 并更新进度，无“本地打卡进度”残留
+    expect(wrapper.text()).not.toContain('本地打卡进度')
+    expect(wrapper.get('[data-testid="report-plan-progress-text"]').text()).toContain('已完成 0 / 1 (0%)')
+    await wrapper.get('[data-testid="report-study-plan-card"] button[role="checkbox"]').trigger('click')
+    await flushPromises()
+    expect(savedTopics).toEqual(['plan-0'])
+    expect(wrapper.get('[data-testid="report-plan-progress-text"]').text()).toContain('已完成 1 / 1 (100%)')
 
     wrapper.unmount()
   })

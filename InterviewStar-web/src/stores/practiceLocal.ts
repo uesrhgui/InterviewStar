@@ -12,19 +12,12 @@ export interface LocalQuestionMeta {
   bankId?: number
 }
 
-export interface StudyTarget {
-  targetRole: string
-  targetDate: string
-  dailyGoal: number
-}
-
 interface UserLocalBucket {
   favorites: number[]
   mistakes: number[]
   mastery: Record<number, MasteryLevel>
   notes: Record<number, string>
   questionMeta: Record<number, LocalQuestionMeta>
-  target: StudyTarget
 }
 
 const DEFAULT_BUCKET: UserLocalBucket = {
@@ -33,11 +26,6 @@ const DEFAULT_BUCKET: UserLocalBucket = {
   mastery: {},
   notes: {},
   questionMeta: {},
-  target: {
-    targetRole: 'Java / AI 后端工程师',
-    targetDate: '2027-03-15',
-    dailyGoal: 5,
-  },
 }
 
 function storageKeyFor(userId?: number): string {
@@ -56,10 +44,6 @@ function loadBucket(userId?: number): UserLocalBucket {
       notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
       questionMeta:
         parsed.questionMeta && typeof parsed.questionMeta === 'object' ? parsed.questionMeta : {},
-      target: {
-        ...DEFAULT_BUCKET.target,
-        ...(parsed.target ?? {}),
-      },
     }
   } catch {
     return structuredClone(DEFAULT_BUCKET)
@@ -176,13 +160,6 @@ export const usePracticeLocalStore = defineStore('practiceLocal', () => {
     bucket.value.notes = nextNotes
   }
 
-  function updateStudyTarget(partial: Partial<StudyTarget>) {
-    bucket.value.target = {
-      ...bucket.value.target,
-      ...partial,
-    }
-  }
-
   return {
     bucket,
     favoriteSet,
@@ -193,6 +170,5 @@ export const usePracticeLocalStore = defineStore('practiceLocal', () => {
     toggleMistake,
     setMastery,
     setNote,
-    updateStudyTarget,
   }
 })

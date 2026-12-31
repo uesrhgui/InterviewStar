@@ -24,6 +24,8 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-vue-next'
+import { ApiError } from '@/api/client'
+import { getStudyGoal, updateStudyGoal } from '@/api/auth'
 import { listInterviewHistory } from '@/api/interviews'
 import { getMembershipStatus } from '@/api/membership'
 import { listBanks } from '@/api/questions'
@@ -32,6 +34,7 @@ import type {
   InterviewHistoryItem,
   MembershipStatus,
   QuestionBank,
+  UserStudyGoal,
   WeakPoint,
 } from '@/api/types'
 import QuotaRingSvg from '@/components/charts/QuotaRingSvg.vue'
@@ -56,8 +59,16 @@ const recentInterviews = ref<InterviewHistoryItem[]>([])
 const weakPoints = ref<WeakPoint[]>([])
 const officialBanks = ref<QuestionBank[]>([])
 
-// E2 求职冲刺目标弹窗状态
+// B3 求职冲刺目标（云端持久化）
+const DEFAULT_STUDY_GOAL: UserStudyGoal = {
+  configured: false,
+  targetRole: 'Java / AI 后端工程师',
+  targetDate: null,
+  dailyGoal: 5,
+}
+const studyGoal = ref<UserStudyGoal>({ ...DEFAULT_STUDY_GOAL })
 const targetDialogOpen = ref(false)
+const savingTarget = ref(false)
 const draftTargetRole = ref('')
 const draftTargetDate = ref<string | null>(null)
 const draftDailyGoal = ref(5)
@@ -88,7 +99,7 @@ const scorePoints = computed<ScorePoint[]>(() =>
 )
 
 const daysUntilTarget = computed(() => {
-  const targetStr = practiceLocal.bucket.target.targetDate
+  const targetStr = studyGoal.value.targetDate
   if (!targetStr) return null
   const diff = Date.parse(targetStr) - Date.now()
   return Math.max(0, Math.ceil(diff / 86_400_000))
@@ -122,7 +133,7 @@ const planTasks = computed(() => [
       : '保持题库日常刷题节奏',
     hint: topWeakPoints.value[0]
       ? `最近得分 ${Math.round(topWeakPoints.value[0].latestScore)} 分 · 建议优先复盘`
-      : `每日目标 ${practiceLocal.bucket.target.dailyGoal} 题`,
+      : `每日目标 ${studyGoal.value.dailyGoal} 题`,
     action: () => router.push('/banks'),
   },
   {
@@ -153,20 +164,73 @@ function statusLabel(status: string): string {
   return map[status] ?? status
 }
 
+async function hydrateAndMigrateStudyGoal(remote: UserStudyGoal) {
+  if (remote.configured || !auth.user?.id) {
+    studyGoal.value = remote
+    return
+  }
+  const legacyKey = `is_practice_local_v1_${auth.user.id}`
+  try {
+    const raw = localStorage.getItem(legacyKey)
+    if (!raw) {
+      studyGoal.value = remote
+      return
+    }
+    const parsed = JSON.parse(raw) as {
+      target?: { targetRole?: string; targetDate?: string; dailyGoal?: number }
+      [key: string]: unknown
+    }
+    const legacyTarget = parsed?.target
+    const hasCustomLegacy =
+      legacyTarget &&
+      ((legacyTarget.targetRole && legacyTarget.targetRole !== 'Java / AI 后端工程师') ||
+        (legacyTarget.targetDate && legacyTarget.targetDate !== '2027-03-15') ||
+        (typeof legacyTarget.dailyGoal === 'number' && legacyTarget.dailyGoal !== 5))
+
+    if (!hasCustomLegacy || !legacyTarget) {
+      studyGoal.value = remote
+      return
+    }
+
+    const migrated = await updateStudyGoal({
+      targetRole: (legacyTarget.targetRole || DEFAULT_STUDY_GOAL.targetRole).trim(),
+      targetDate: legacyTarget.targetDate || null,
+      dailyGoal:
+        typeof legacyTarget.dailyGoal === 'number'
+          ? Math.min(100, Math.max(1, legacyTarget.dailyGoal))
+          : DEFAULT_STUDY_GOAL.dailyGoal,
+    })
+    studyGoal.value = migrated
+    delete parsed.target
+    localStorage.setItem(legacyKey, JSON.stringify(parsed))
+  } catch {
+    studyGoal.value = remote
+  }
+}
+
 async function loadDashboard() {
   loading.value = true
-  const [memRes, , historyRes, weakRes, bankRes] = await Promise.allSettled([
+  const [memRes, , historyRes, weakRes, bankRes, goalRes] = await Promise.allSettled([
     getMembershipStatus(),
     signIn.ensureYearLoaded(currentYear),
     listInterviewHistory({ page: 1, size: 6 }),
     getWeakPoints(),
     listBanks('OFFICIAL', '', 1, 6),
+    getStudyGoal(),
   ])
 
   if (memRes.status === 'fulfilled') membership.value = memRes.value
   if (historyRes.status === 'fulfilled') recentInterviews.value = historyRes.value.records ?? []
   if (weakRes.status === 'fulfilled') weakPoints.value = weakRes.value ?? []
   if (bankRes.status === 'fulfilled') officialBanks.value = bankRes.value.records ?? []
+  if (
+    goalRes.status === 'fulfilled' &&
+    goalRes.value &&
+    typeof goalRes.value === 'object' &&
+    typeof goalRes.value.targetRole === 'string'
+  ) {
+    await hydrateAndMigrateStudyGoal(goalRes.value)
+  }
   loading.value = false
 }
 
@@ -182,24 +246,39 @@ async function handleSignIn() {
 }
 
 function openTargetEditor() {
-  draftTargetRole.value = practiceLocal.bucket.target.targetRole
-  draftTargetDate.value = practiceLocal.bucket.target.targetDate
-  draftDailyGoal.value = practiceLocal.bucket.target.dailyGoal
+  draftTargetRole.value = studyGoal.value.targetRole
+  draftTargetDate.value = studyGoal.value.targetDate ?? null
+  draftDailyGoal.value = studyGoal.value.dailyGoal
   targetDialogOpen.value = true
 }
 
-function saveTargetPlan() {
-  practiceLocal.updateStudyTarget({
-    targetRole: draftTargetRole.value.trim() || 'Java / AI 后端工程师',
-    targetDate: draftTargetDate.value || practiceLocal.bucket.target.targetDate,
-    dailyGoal: draftDailyGoal.value,
-  })
-  targetDialogOpen.value = false
-  toast({
-    title: '求职冲刺目标已更新',
-    description: '已保存在本地工作台，后续将平滑同步至后端学习计划接口。',
-    type: 'success',
-  })
+async function saveTargetPlan() {
+  if (savingTarget.value) return
+  savingTarget.value = true
+  try {
+    const saved = await updateStudyGoal({
+      targetRole: draftTargetRole.value.trim() || DEFAULT_STUDY_GOAL.targetRole,
+      targetDate: draftTargetDate.value || null,
+      dailyGoal: draftDailyGoal.value,
+    })
+    if (saved && typeof saved.targetRole === 'string') {
+      studyGoal.value = saved
+    }
+    targetDialogOpen.value = false
+    toast({
+      title: '求职冲刺目标已同步保存',
+      description: '已保存至个人云端账户，跨设备自动同步每日刷题计划与倒计时。',
+      type: 'success',
+    })
+  } catch (err) {
+    toast({
+      title: '保存冲刺目标失败',
+      description: err instanceof ApiError ? err.message : '请稍后重试',
+      type: 'error',
+    })
+  } finally {
+    savingTarget.value = false
+  }
 }
 
 onMounted(() => {
@@ -435,7 +514,7 @@ onMounted(() => {
         </div>
       </GlassCard>
 
-      <!-- E2 前端先行扩展：求职冲刺看板 -->
+      <!-- 求职冲刺看板（云端同步） -->
       <GlassCard
         :tint="appearance.cardTint"
         :blur="appearance.cardBlur"
@@ -450,8 +529,9 @@ onMounted(() => {
             </div>
             <span
               class="inline-flex items-center rounded-full bg-teal-500/14 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300"
+              data-testid="study-target-sync-badge"
             >
-              本地记录
+              {{ studyGoal.configured ? '云端已同步' : '默认目标' }}
             </span>
           </div>
 
@@ -461,11 +541,11 @@ onMounted(() => {
             <div>
               <div class="text-xs text-[var(--is-text-muted)]">目标岗位</div>
               <div class="mt-0.5 text-sm font-bold" data-testid="study-target-role">
-                {{ practiceLocal.bucket.target.targetRole }}
+                {{ studyGoal.targetRole }}
               </div>
               <div class="mt-1 text-xs text-[var(--is-text-secondary)]">
-                每日计划 {{ practiceLocal.bucket.target.dailyGoal }} 题 · 目标日期
-                {{ practiceLocal.bucket.target.targetDate }}
+                每日计划 {{ studyGoal.dailyGoal }} 题 ·
+                {{ studyGoal.targetDate ? `目标日期 ${studyGoal.targetDate}` : '未设定冲刺截止日' }}
               </div>
             </div>
             <div class="text-right">
@@ -563,22 +643,33 @@ onMounted(() => {
       </p>
     </GlassCard>
 
-    <!-- E2 冲刺目标设置弹窗 -->
+    <!-- 冲刺目标设置弹窗 -->
     <AppDialog
       v-model="targetDialogOpen"
       title="调整求职冲刺目标"
-      description="该目标当前保存在浏览器本地，方便每日自驱打卡与复习计划编排。"
+      description="保存后将实时同步至你的个人账号，用于每日刷题节奏与冲刺倒计时提醒。"
       confirm-label="关闭"
     >
       <div class="space-y-4 py-2">
         <GlassInput
           v-model="draftTargetRole"
+          name="targetRole"
           label="目标岗位方向"
           placeholder="例如：Java 高并发后端 / 前端架构实习生"
           clearable
         />
         <div class="space-y-1.5">
-          <span class="block text-xs font-semibold text-[var(--is-text-secondary)]">目标面试日期</span>
+          <div class="flex items-center justify-between">
+            <span class="block text-xs font-semibold text-[var(--is-text-secondary)]">目标面试日期</span>
+            <button
+              v-if="draftTargetDate"
+              type="button"
+              class="cursor-pointer border-0 bg-transparent p-0 text-xs text-[var(--is-text-muted)] hover:underline"
+              @click="draftTargetDate = null"
+            >
+              清空日期
+            </button>
+          </div>
           <GlassDateReel
             v-model="draftTargetDate"
             label="目标面试日期"
@@ -599,15 +690,16 @@ onMounted(() => {
       </div>
       <template #actions>
         <div class="flex justify-end gap-2">
-          <GlassButton size="sm" @click="targetDialogOpen = false">取消</GlassButton>
+          <GlassButton size="sm" :disabled="savingTarget" @click="targetDialogOpen = false">取消</GlassButton>
           <GlassButton
             size="sm"
             material="tinted"
+            :disabled="savingTarget"
             class="bg-[var(--is-accent-primary)] text-white"
             data-testid="save-target-btn"
             @click="saveTargetPlan"
           >
-            保存目标
+            {{ savingTarget ? '正在保存…' : '保存目标' }}
           </GlassButton>
         </div>
       </template>

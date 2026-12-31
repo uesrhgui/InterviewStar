@@ -3,6 +3,8 @@ import type {
   LoginUser,
   UserEditInput,
   UserPasswordUpdateInput,
+  UserStudyGoal,
+  UserStudyGoalInput,
   UserUpdateMyInput,
 } from './types'
 
@@ -59,4 +61,15 @@ export async function addSignIn(): Promise<boolean> {
 
 export async function getSignInDays(year?: number): Promise<number[]> {
   return apiRequest<number[]>(`/user/get/sign_in${queryString({ year })}`)
+}
+
+export async function getStudyGoal(): Promise<UserStudyGoal> {
+  return apiRequest<UserStudyGoal>('/user/study-goal')
+}
+
+export async function updateStudyGoal(payload: UserStudyGoalInput): Promise<UserStudyGoal> {
+  return apiRequest<UserStudyGoal>('/user/study-goal', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
 }
