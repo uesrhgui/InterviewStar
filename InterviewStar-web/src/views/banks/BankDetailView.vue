@@ -42,13 +42,13 @@ import EmptyStateCard from '@/components/common/EmptyStateCard.vue'
 import ImportWizardDialog from './components/ImportWizardDialog.vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
-import { usePracticeLocalStore } from '@/stores/practiceLocal'
+import { usePracticeStore } from '@/stores/practice'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
-const practiceLocal = usePracticeLocalStore()
+const practice = usePracticeStore()
 
 const bankId = computed(() => Number(route.params.id))
 const loading = ref(true)
@@ -100,6 +100,7 @@ const masteryOptions = [
   { value: 'REVIEW', label: '待强化' },
   { value: 'FAVORITE', label: '已收藏' },
   { value: 'MISTAKE', label: '错题本' },
+  { value: 'NOTE', label: '有个人笔记' },
 ]
 
 const canManage = computed(() => {
@@ -122,19 +123,20 @@ const filteredQuestions = computed(() => {
     if (typeFilter.value && typeFilter.value !== 'ALL' && q.questionType !== typeFilter.value) {
       return false
     }
-    const m = practiceLocal.bucket.mastery[q.id] ?? 'unseen'
-    if (masteryFilter.value === 'UNSEEN' && m !== 'unseen') return false
-    if (masteryFilter.value === 'MASTERED' && m !== 'mastered') return false
-    if (masteryFilter.value === 'FUZZY' && m !== 'fuzzy') return false
-    if (masteryFilter.value === 'REVIEW' && m !== 'review') return false
-    if (masteryFilter.value === 'FAVORITE' && !practiceLocal.favoriteSet.has(q.id)) return false
-    if (masteryFilter.value === 'MISTAKE' && !practiceLocal.mistakeSet.has(q.id)) return false
+    const m = practice.masteryOf(q.id)
+    if (masteryFilter.value === 'UNSEEN' && m !== 'UNSEEN') return false
+    if (masteryFilter.value === 'MASTERED' && m !== 'MASTERED') return false
+    if (masteryFilter.value === 'FUZZY' && m !== 'FUZZY') return false
+    if (masteryFilter.value === 'REVIEW' && m !== 'REVIEW') return false
+    if (masteryFilter.value === 'FAVORITE' && !practice.isFavorited(q.id)) return false
+    if (masteryFilter.value === 'MISTAKE' && !practice.isMistake(q.id)) return false
+    if (masteryFilter.value === 'NOTE' && !practice.hasNote(q.id)) return false
     return true
   })
 })
 
 const masteredInBank = computed(
-  () => questions.value.filter((q) => practiceLocal.bucket.mastery[q.id] === 'mastered').length,
+  () => questions.value.filter((q) => practice.masteryOf(q.id) === 'MASTERED').length,
 )
 
 const masteryPercent = computed(() => {
@@ -151,17 +153,29 @@ function typeLabel(val: string): string {
 }
 
 function masteryBadge(questionId: number): { text: string; cls: string } | null {
-  const level = practiceLocal.bucket.mastery[questionId]
-  if (level === 'mastered') {
+  const level = practice.masteryOf(questionId)
+  if (level === 'MASTERED') {
     return { text: '已掌握', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' }
   }
-  if (level === 'fuzzy') {
+  if (level === 'FUZZY') {
     return { text: '模糊', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' }
   }
-  if (level === 'review') {
+  if (level === 'REVIEW') {
     return { text: '待强化', cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300' }
   }
   return null
+}
+
+async function handleToggleFavorite(questionId: number) {
+  try {
+    await practice.toggleFavorite(questionId)
+  } catch (error) {
+    toast({
+      title: '更新收藏状态失败',
+      description: error instanceof ApiError ? error.message : '请稍后重试',
+      type: 'error',
+    })
+  }
 }
 
 async function loadDetail() {
@@ -182,6 +196,11 @@ async function loadDetail() {
     bank.value = bankInfo
     questions.value = qPage.records ?? []
     totalQuestions.value = qPage.total ?? questions.value.length
+    if (questions.value.length) {
+      await practice.loadBatchStates(questions.value.map((q) => q.id)).catch(() => {
+        // 离线或批量状态未就绪时不影响题库题单浏览
+      })
+    }
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.isMemberLocked) {
@@ -364,12 +383,12 @@ onMounted(() => {
               {{ bank?.title || (loading ? '加载题库中…' : '题库详情') }}
             </h1>
             <p class="m-0 max-w-2xl text-sm text-[var(--is-text-secondary)]">
-              {{ bank?.description || '支持顺序刷题、随机抽题、本地掌握度追踪与 AI 面试定向出题。' }}
+              {{ bank?.description || '支持顺序刷题、随机抽题、云端掌握度追踪与 AI 面试定向出题。' }}
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-1 text-xs text-[var(--is-text-muted)]">
               <span>共 <strong class="text-[var(--is-text-primary)] tabular-nums">{{ totalQuestions }}</strong> 道题目</span>
               <span>·</span>
-              <span>本地已掌握 <strong class="text-[var(--is-accent-teal)] tabular-nums">{{ masteredInBank }}</strong> 题（{{ masteryPercent }}%）</span>
+              <span>已掌握 <strong class="text-[var(--is-accent-teal)] tabular-nums">{{ masteredInBank }}</strong> 题（{{ masteryPercent }}%）</span>
             </div>
           </div>
 
@@ -494,20 +513,13 @@ onMounted(() => {
               <button
                 type="button"
                 class="is-nav-pill"
-                :aria-pressed="practiceLocal.favoriteSet.has(q.id)"
+                :aria-pressed="practice.isFavorited(q.id)"
                 aria-label="收藏题目"
-                @click="
-                  practiceLocal.toggleFavorite(q.id, {
-                    title: q.title,
-                    difficulty: q.difficulty,
-                    questionType: q.questionType,
-                    bankId,
-                  })
-                "
+                @click="handleToggleFavorite(q.id)"
               >
                 <Heart
                   :size="13"
-                  :class="practiceLocal.favoriteSet.has(q.id) ? 'fill-rose-500 text-rose-500' : ''"
+                  :class="practice.isFavorited(q.id) ? 'fill-rose-500 text-rose-500' : ''"
                   aria-hidden="true"
                 />
               </button>

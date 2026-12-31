@@ -9,7 +9,7 @@ import PracticeView from '@/views/practice/PracticeView.vue'
 import { buildPracticeHint } from '@/mocks/practiceHints'
 import { createAppRouter } from '@/router'
 import { useAuthStore } from '@/stores/auth'
-import { usePracticeLocalStore } from '@/stores/practiceLocal'
+import { usePracticeStore } from '@/stores/practice'
 
 function okJson(data: unknown) {
   return new Response(JSON.stringify({ code: 0, message: 'ok', data }), {
@@ -181,7 +181,7 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
     wrapper.unmount()
   })
 
-  it('PracticeView 渲染题干、持久化 E1 掌握度并生成 E3 思路模板', async () => {
+  it('PracticeView 渲染题干、云端持久化掌握度与单题笔记，并生成思路模板', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
@@ -198,7 +198,33 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
       tagList: ['JVM', 'GC'],
     }
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okJson(mockQuestion))
+    const practiceUpdates: Array<Record<string, unknown>> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/practice/questions/21') && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>
+        practiceUpdates.push(body)
+        return okJson({
+          questionId: 21,
+          favorited: Boolean(body.favorited),
+          mistake: Boolean(body.mistake),
+          mastery: (body.mastery as string) || 'MASTERED',
+          hasNote: Boolean(body.noteContent),
+          noteContent: (body.noteContent as string) || '',
+        })
+      }
+      if (url.endsWith('/practice/questions/21')) {
+        return okJson({
+          questionId: 21,
+          favorited: false,
+          mistake: false,
+          mastery: 'UNSEEN',
+          hasNote: true,
+          noteContent: '### 既有云端笔记',
+        })
+      }
+      return okJson(mockQuestion)
+    })
 
     const router = createAppRouter(createMemoryHistory())
     await router.push('/practice/question/21')
@@ -212,10 +238,15 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
     expect(wrapper.get('[data-testid="practice-question-title"]').text()).toContain('G1')
     expect(wrapper.text()).toContain('Region')
     expect(wrapper.get('[data-testid="pomodoro-display"]').text()).toContain('25:00')
+    expect(wrapper.text()).not.toContain('掌握度自评（本地记录）')
+
+    const practice = usePracticeStore()
+    expect(practice.notesByQuestion[21]).toBe('### 既有云端笔记')
 
     await wrapper.get('[data-testid="mastery-mastered"]').trigger('click')
-    const local = usePracticeLocalStore()
-    expect(local.bucket.mastery[21]).toBe('mastered')
+    await flushPromises()
+    expect(practiceUpdates[0]).toEqual({ mastery: 'MASTERED' })
+    expect(practice.masteryOf(21)).toBe('MASTERED')
 
     const hint = buildPracticeHint(mockQuestion)
     expect(hint.steps.length).toBeGreaterThanOrEqual(3)
@@ -224,35 +255,80 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
     wrapper.unmount()
   })
 
-  it('本地收藏夹与错题本自动回填后端真实题目标题与难度标签', async () => {
+  it('收藏夹与错题本支持本地历史数据首次自动迁移上云，并展示服务端 JOIN 的真实题目标题与标签', async () => {
+    localStorage.setItem(
+      'is_practice_local_v1_6',
+      JSON.stringify({
+        favorites: [101],
+        mistakes: [202],
+        mastery: { 101: 'mastered' },
+        notes: { 101: '跳表索引笔记' },
+      }),
+    )
+
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
     auth.setAuth('token-user', { id: 6, userName: '收藏用户', userRole: 'USER' })
 
-    const local = usePracticeLocalStore()
-    // 模拟历史旧数据仅存了题目 ID、未缓存标题
-    local.toggleFavorite(101)
-    local.toggleMistake(202)
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const migratedCalls: Array<{ id: number; body: Record<string, unknown> }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
-      if (url.includes('/question/get/vo?id=101')) {
+      if (url.includes('/practice/questions/') && init?.method === 'PUT') {
+        const qId = Number(url.split('/').pop())
+        const body = JSON.parse(String(init.body || '{}')) as Record<string, unknown>
+        migratedCalls.push({ id: qId, body })
         return okJson({
-          id: 101,
-          title: 'Redis 跳表为什么不用红黑树实现？',
-          difficulty: 'MEDIUM',
-          questionType: 'BASIC',
-          ownerType: 'SYSTEM',
+          questionId: qId,
+          favorited: Boolean(body.favorited),
+          mistake: Boolean(body.mistake),
+          mastery: (body.mastery as string) || 'UNSEEN',
+          hasNote: Boolean(body.noteContent),
+          noteContent: (body.noteContent as string) || '',
         })
       }
-      if (url.includes('/question/get/vo?id=202')) {
+      if (url.includes('/practice/collections') && url.includes('type=FAVORITE')) {
         return okJson({
-          id: 202,
-          title: '如何设计百万并发分布式限流网关？',
-          difficulty: 'HARD',
-          questionType: 'DESIGN',
-          ownerType: 'SYSTEM',
+          records: [
+            {
+              questionId: 101,
+              title: 'Redis 跳表为什么不用红黑树实现？',
+              difficulty: 'MEDIUM',
+              questionType: 'BASIC',
+              memberOnly: false,
+              accessible: true,
+              bankId: 1,
+              favorited: true,
+              mistake: false,
+              mastery: 'MASTERED',
+              hasNote: true,
+            },
+          ],
+          total: 1,
+          current: 1,
+          size: 12,
+        })
+      }
+      if (url.includes('/practice/collections') && url.includes('type=MISTAKE')) {
+        return okJson({
+          records: [
+            {
+              questionId: 202,
+              title: '如何设计百万并发分布式限流网关？',
+              difficulty: 'HARD',
+              questionType: 'DESIGN',
+              memberOnly: true,
+              accessible: false,
+              bankId: 2,
+              favorited: false,
+              mistake: true,
+              mastery: 'REVIEW',
+              hasNote: false,
+            },
+          ],
+          total: 1,
+          current: 1,
+          size: 12,
         })
       }
       return okJson({ records: [], total: 0, current: 1, size: 50 })
@@ -267,20 +343,27 @@ describe('F3: 题库广场、详情权限、AI 导入与沉浸刷题', () => {
     })
     await flushPromises()
 
-    // 切换到「本地收藏与错题」Tab
-    const collectionsTab = wrapper.findAll('button').find((b) => b.text().includes('本地收藏与错题'))
+    // 切换到「收藏夹与错题本」Tab
+    const collectionsTab = wrapper.findAll('button').find((b) => b.text().includes('收藏夹与错题本'))
     expect(collectionsTab).toBeTruthy()
     await collectionsTab!.trigger('click')
     await flushPromises()
+
+    // 验证旧本地数据已自动迁移上云并清理旧键
+    expect(migratedCalls.some((c) => c.id === 101 && c.body.favorited === true)).toBe(true)
+    expect(migratedCalls.some((c) => c.id === 202 && c.body.mistake === true)).toBe(true)
+    expect(localStorage.getItem('is_practice_local_v1_6')).toBeNull()
+    expect(wrapper.text()).not.toContain('本地记录')
 
     expect(wrapper.get('[data-testid="favorites-list"]').text()).toContain(
       'Redis 跳表为什么不用红黑树实现？',
     )
     expect(wrapper.get('[data-testid="favorites-list"]').text()).toContain('中等')
+    expect(wrapper.get('[data-testid="favorites-list"]').text()).toContain('含个人笔记')
     expect(wrapper.get('[data-testid="mistakes-list"]').text()).toContain(
       '如何设计百万并发分布式限流网关？',
     )
-    expect(wrapper.get('[data-testid="mistakes-list"]').text()).toContain('困难')
+    expect(wrapper.get('[data-testid="mistakes-list"]').text()).toContain('VIP 锁定')
 
     wrapper.unmount()
   })

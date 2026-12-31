@@ -5,10 +5,10 @@
   "type": "module",
   "description": "InterviewStar 面试星 · Vue 3 + LiquidGlass-Vue 光学交互前端",
   "scripts": {
-    "dev": "vite --port 5173",
+    "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vue-tsc -b && vite build",
     "type-check": "vue-tsc -b",
-    "preview": "vite preview --port 4173",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
     "test": "vitest run",
     "test:watch": "vitest"
   },

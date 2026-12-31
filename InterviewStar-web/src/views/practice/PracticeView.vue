@@ -28,17 +28,17 @@ import {
 } from 'lucide-vue-next'
 import { ApiError } from '@/api/client'
 import { getQuestion, listBankQuestions } from '@/api/questions'
-import type { Question } from '@/api/types'
+import type { PracticeMasteryCode, Question } from '@/api/types'
 import EmptyStateCard from '@/components/common/EmptyStateCard.vue'
 import MarkdownViewer from '@/components/common/MarkdownViewer.vue'
 import { buildPracticeHint } from '@/mocks/practiceHints'
 import { useAppearanceStore } from '@/stores/appearance'
-import { usePracticeLocalStore, type MasteryLevel } from '@/stores/practiceLocal'
+import { usePracticeStore } from '@/stores/practice'
 
 const route = useRoute()
 const router = useRouter()
 const appearance = useAppearanceStore()
-const practiceLocal = usePracticeLocalStore()
+const practice = usePracticeStore()
 
 const questionId = computed(() => Number(route.params.id))
 const bankId = computed(() => (route.query.bankId ? Number(route.query.bankId) : null))
@@ -52,12 +52,13 @@ const notFound = ref(false)
 // 参考答案手风琴（默认折叠防剧透）
 const openAnswerPanels = ref<string[]>([])
 
-// 底部辅助抽屉（E1 笔记 + E3 AI 思路提示 + E6 番茄钟设置）
+// 底部辅助抽屉（个人云端笔记 + AI 思路提示 + 番茄钟设置）
 const sheetOpen = ref(false)
 const sheetSnap = ref(0.55)
 const sheetTab = ref<string | null>('hint')
 const notePreview = ref(false)
 const draftNote = ref('')
+const savingNote = ref(false)
 
 // E6 番茄专注计时器
 const pomodoroMinutes = ref(25)
@@ -73,11 +74,9 @@ const nextQuestion = computed(() =>
     : null,
 )
 
-const currentMastery = computed<MasteryLevel>(
-  () => practiceLocal.bucket.mastery[questionId.value] ?? 'unseen',
-)
-const isFavorite = computed(() => practiceLocal.favoriteSet.has(questionId.value))
-const isMistake = computed(() => practiceLocal.mistakeSet.has(questionId.value))
+const currentMastery = computed<PracticeMasteryCode>(() => practice.masteryOf(questionId.value))
+const isFavorite = computed(() => practice.isFavorited(questionId.value))
+const isMistake = computed(() => practice.isMistake(questionId.value))
 
 const hintGuide = computed(() => buildPracticeHint(question.value))
 
@@ -145,44 +144,70 @@ function goQuestion(target: Question | null | undefined) {
   })
 }
 
-function currentQuestionMeta() {
-  if (!question.value) return undefined
-  return {
-    title: question.value.title,
-    difficulty: question.value.difficulty,
-    questionType: question.value.questionType,
-    bankId: bankId.value || undefined,
-  }
-}
-
-function handleToolbarSelect(action: string) {
+async function handleToolbarSelect(action: string) {
   if (action === 'prev') goQuestion(prevQuestion.value)
   else if (action === 'next') goQuestion(nextQuestion.value)
   else if (action === 'favorite') {
-    practiceLocal.toggleFavorite(questionId.value, currentQuestionMeta())
-    toast({ title: isFavorite.value ? '已加入本地收藏夹' : '已取消收藏', type: 'default' })
+    try {
+      const next = await practice.toggleFavorite(questionId.value)
+      toast({ title: next ? '已加入云端收藏夹' : '已取消收藏', type: 'default' })
+    } catch (error) {
+      toast({
+        title: '收藏操作失败',
+        description: error instanceof ApiError ? error.message : '请稍后重试',
+        type: 'error',
+      })
+    }
   } else if (action === 'mistake') {
-    practiceLocal.toggleMistake(questionId.value, currentQuestionMeta())
-    toast({ title: isMistake.value ? '已收录进本地错题本' : '已移出错题本', type: 'default' })
+    try {
+      const next = await practice.toggleMistake(questionId.value)
+      toast({ title: next ? '已收录进专属错题本' : '已移出错题本', type: 'default' })
+    } catch (error) {
+      toast({
+        title: '错题本操作失败',
+        description: error instanceof ApiError ? error.message : '请稍后重试',
+        type: 'error',
+      })
+    }
   } else if (action === 'sheet') {
     sheetOpen.value = true
   }
 }
 
-function selectMastery(level: MasteryLevel) {
-  practiceLocal.setMastery(questionId.value, level)
-  const labelMap: Record<MasteryLevel, string> = {
-    mastered: '已标记为「已掌握」',
-    fuzzy: '已标记为「有点模糊」',
-    review: '已标记为「待强化」',
-    unseen: '已重置状态',
+async function selectMastery(level: PracticeMasteryCode) {
+  try {
+    const next = await practice.setMastery(questionId.value, level)
+    const labelMap: Record<PracticeMasteryCode, string> = {
+      MASTERED: '已标记为「已掌握」',
+      FUZZY: '已标记为「有点模糊」',
+      REVIEW: '已标记为「待强化」',
+      UNSEEN: '已重置掌握度状态',
+    }
+    toast({ title: labelMap[next], description: '已实时同步至云端刷题进度', type: 'success' })
+  } catch (error) {
+    toast({
+      title: '更新掌握度失败',
+      description: error instanceof ApiError ? error.message : '请稍后重试',
+      type: 'error',
+    })
   }
-  toast({ title: labelMap[level], description: '已同步至题库进度条（本地存储）', type: 'success' })
 }
 
-function saveNote() {
-  practiceLocal.setNote(questionId.value, draftNote.value)
-  toast({ title: '个人刷题笔记已保存', type: 'success' })
+async function saveNote() {
+  if (savingNote.value) return
+  savingNote.value = true
+  try {
+    await practice.saveNote(questionId.value, draftNote.value)
+    toast({ title: '个人刷题笔记已同步保存', type: 'success' })
+  } catch (error) {
+    toast({
+      title: '保存笔记失败',
+      description: error instanceof ApiError ? error.message : '请稍后重试',
+      type: 'error',
+    })
+  } finally {
+    savingNote.value = false
+  }
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -207,17 +232,13 @@ async function loadQuestion() {
   locked40301.value = false
   notFound.value = false
   openAnswerPanels.value = []
-  draftNote.value = practiceLocal.bucket.notes[questionId.value] ?? ''
+  draftNote.value = practice.notesByQuestion[questionId.value] ?? ''
 
   try {
     question.value = await getQuestion(questionId.value)
-    if (question.value?.title) {
-      practiceLocal.cacheQuestionMeta(questionId.value, {
-        title: question.value.title,
-        difficulty: question.value.difficulty,
-        questionType: question.value.questionType,
-        bankId: bankId.value || undefined,
-      })
+    const detail = await practice.loadQuestionDetail(questionId.value).catch(() => null)
+    if (detail) {
+      draftNote.value = detail.noteContent ?? ''
     }
     if (bankId.value && !siblings.value.length) {
       const page = await listBankQuestions(bankId.value, 1, 100).catch(() => ({ records: [] }))
@@ -378,21 +399,21 @@ onUnmounted(() => {
           </template>
         </GlassAccordion>
 
-        <!-- E1 掌握度自评条 -->
+        <!-- 掌握度自评条（云端同步） -->
         <div class="flex flex-col justify-between gap-3 border-t border-[var(--is-border-subtle)] pt-4 sm:flex-row sm:items-center">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-semibold text-[var(--is-text-secondary)]">掌握度自评（本地记录）：</span>
+            <span class="text-xs font-semibold text-[var(--is-text-secondary)]">掌握度自评：</span>
             <button
               v-for="opt in [
-                { value: 'mastered', label: '✓ 已掌握' },
-                { value: 'fuzzy', label: '≈ 有点模糊' },
-                { value: 'review', label: '! 待强化' },
+                { value: 'MASTERED', testId: 'mastered', label: '✓ 已掌握' },
+                { value: 'FUZZY', testId: 'fuzzy', label: '≈ 有点模糊' },
+                { value: 'REVIEW', testId: 'review', label: '! 待强化' },
               ] as const"
               :key="opt.value"
               type="button"
               class="is-nav-pill"
               :class="{ 'is-nav-pill--primary': currentMastery === opt.value }"
-              :data-testid="`mastery-${opt.value}`"
+              :data-testid="`mastery-${opt.testId}`"
               @click="selectMastery(opt.value)"
             >
               {{ opt.label }}
@@ -454,7 +475,7 @@ onUnmounted(() => {
           v-model="sheetTab"
           :options="[
             { value: 'hint', label: 'AI 思路与追问（预览）' },
-            { value: 'note', label: '我的刷题笔记（本地）' },
+            { value: 'note', label: '我的刷题笔记' },
             { value: 'timer', label: '专注钟设置' },
           ]"
           label="辅助抽屉分类"
@@ -497,12 +518,12 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- E1 个人笔记 -->
+        <!-- 云端个人笔记 -->
         <div v-else-if="sheetTab === 'note'" class="space-y-3">
           <div class="flex items-center justify-between">
             <span class="inline-flex items-center gap-1.5 text-xs font-semibold">
               <NotebookPen :size="14" class="text-[var(--is-accent-primary)]" aria-hidden="true" />
-              支持 Markdown，保存在本地浏览器
+              支持 Markdown，自动绑定当前题目云端保存
             </span>
             <button type="button" class="is-nav-pill" @click="notePreview = !notePreview">
               <BookOpen :size="13" aria-hidden="true" />
@@ -526,11 +547,12 @@ onUnmounted(() => {
             <GlassButton
               size="sm"
               material="tinted"
+              :disabled="savingNote"
               class="bg-[var(--is-accent-primary)] text-white"
               data-testid="save-note-btn"
               @click="saveNote"
             >
-              保存笔记
+              {{ savingNote ? '正在保存…' : '保存笔记' }}
             </GlassButton>
           </div>
         </div>

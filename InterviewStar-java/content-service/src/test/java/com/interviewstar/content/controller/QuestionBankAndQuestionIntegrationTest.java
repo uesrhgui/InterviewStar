@@ -76,6 +76,7 @@ class QuestionBankAndQuestionIntegrationTest {
     @BeforeEach
     void setUp() {
         reset(stringRedisTemplate, redissonClient, adminAuditClient, chatModel);
+        jdbcTemplate.update("DELETE FROM user_question_practice");
         jdbcTemplate.update("DELETE FROM question_index_outbox");
         jdbcTemplate.update("DELETE FROM question_import_task");
         jdbcTemplate.update("DELETE FROM question_bank_question");

@@ -87,6 +87,7 @@ const accountMenuItems = computed<GlassMenuEntry[]>(() => {
   if (auth.isAdmin) {
     items.push({ value: 'admin', label: '进入管理员驾驶舱' })
   }
+  items.push({ value: 'about-author', label: '关于作者' })
   items.push({ value: 'logout', label: '退出登录', destructive: true })
   return items
 })
@@ -126,6 +127,8 @@ async function handleAccountSelect(action: string) {
     await router.push('/membership')
   } else if (action === 'admin') {
     await router.push('/admin/dashboard')
+  } else if (action === 'about-author') {
+    window.open('http://www.junnote.cn', '_blank', 'noopener,noreferrer')
   } else if (action === 'logout') {
     await auth.logoutSession()
     toast({ title: '已安全退出登录', type: 'default' })

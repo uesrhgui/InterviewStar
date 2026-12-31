@@ -189,6 +189,62 @@ export interface QuestionSearchQuery {
   difficulty?: QuestionDifficulty
 }
 
+export type PracticeMasteryCode = 'UNSEEN' | 'MASTERED' | 'FUZZY' | 'REVIEW'
+
+export interface PracticeSummary {
+  masteredCount: number
+  fuzzyCount: number
+  reviewCount: number
+  favoriteCount: number
+  mistakeCount: number
+  noteCount: number
+}
+
+export interface QuestionPracticeState {
+  questionId: number
+  favorited: boolean
+  mistake: boolean
+  mastery: PracticeMasteryCode
+  hasNote: boolean
+  updatedAt?: string | null
+}
+
+export interface QuestionPracticeDetail extends QuestionPracticeState {
+  noteContent: string
+}
+
+export interface QuestionPracticeUpdateInput {
+  favorited?: boolean
+  mistake?: boolean
+  mastery?: PracticeMasteryCode
+  noteContent?: string
+}
+
+export type PracticeCollectionType = 'FAVORITE' | 'MISTAKE'
+
+export interface PracticeCollectionItem {
+  questionId: number
+  title: string
+  difficulty: QuestionDifficulty | string
+  questionType: QuestionType | string
+  tags?: string[]
+  memberOnly?: boolean
+  accessible?: boolean
+  bankId?: number | null
+  favorited: boolean
+  mistake: boolean
+  mastery: PracticeMasteryCode
+  hasNote: boolean
+  updatedAt?: string | null
+}
+
+export interface PracticeCollectionQuery {
+  type: PracticeCollectionType
+  keyword?: string
+  page?: number
+  size?: number
+}
+
 export type ImportTaskStatus =
   | 'PENDING'
   | 'EXTRACTING'

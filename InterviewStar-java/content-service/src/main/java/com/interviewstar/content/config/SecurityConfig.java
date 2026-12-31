@@ -85,7 +85,8 @@ public class SecurityConfig {
                                 "/api/v1/questionBankQuestion/**",
                                 "/api/v1/question-banks/**",
                                 "/api/v1/questions/**",
-                                "/api/v1/imports/**")
+                                "/api/v1/imports/**",
+                                "/api/v1/practice/**")
                         .authenticated()
                         .anyRequest().denyAll());
         return http.build();

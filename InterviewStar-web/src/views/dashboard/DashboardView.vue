@@ -42,13 +42,13 @@ import ScoreTrendSvg, { type ScorePoint } from '@/components/charts/ScoreTrendSv
 import AppDialog from '@/components/common/AppDialog.vue'
 import { useAppearanceStore } from '@/stores/appearance'
 import { useAuthStore } from '@/stores/auth'
-import { usePracticeLocalStore } from '@/stores/practiceLocal'
+import { usePracticeStore } from '@/stores/practice'
 import { useSignInStore } from '@/stores/signIn'
 
 const router = useRouter()
 const auth = useAuthStore()
 const appearance = useAppearanceStore()
-const practiceLocal = usePracticeLocalStore()
+const practice = usePracticeStore()
 const signIn = useSignInStore()
 
 const currentYear = new Date().getFullYear()
@@ -105,9 +105,7 @@ const daysUntilTarget = computed(() => {
   return Math.max(0, Math.ceil(diff / 86_400_000))
 })
 
-const masteredCount = computed(
-  () => Object.values(practiceLocal.bucket.mastery).filter((lvl) => lvl === 'mastered').length,
-)
+const masteredCount = computed(() => practice.summary.masteredCount)
 
 const planTasks = computed(() => [
   {
@@ -202,7 +200,11 @@ async function hydrateAndMigrateStudyGoal(remote: UserStudyGoal) {
     })
     studyGoal.value = migrated
     delete parsed.target
-    localStorage.setItem(legacyKey, JSON.stringify(parsed))
+    if (Object.keys(parsed).length === 0) {
+      localStorage.removeItem(legacyKey)
+    } else {
+      localStorage.setItem(legacyKey, JSON.stringify(parsed))
+    }
   } catch {
     studyGoal.value = remote
   }
@@ -217,6 +219,7 @@ async function loadDashboard() {
     getWeakPoints(),
     listBanks('OFFICIAL', '', 1, 6),
     getStudyGoal(),
+    practice.refreshSummary(),
   ])
 
   if (memRes.status === 'fulfilled') membership.value = memRes.value
@@ -325,8 +328,8 @@ onMounted(() => {
             <strong class="font-display text-sm text-[var(--is-accent-primary)] tabular-nums">
               {{ signInDays.length }}
             </strong>
-            天 · 本地已标记掌握
-            <strong class="font-display text-sm text-[var(--is-accent-teal)] tabular-nums">
+            天 · 已标记掌握
+            <strong class="font-display text-sm text-[var(--is-accent-teal)] tabular-nums" data-testid="dashboard-mastered-count">
               {{ masteredCount }}
             </strong>
             题

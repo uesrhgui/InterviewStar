@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory } from 'vue-router'
@@ -115,5 +116,59 @@ describe('layouts & common components', () => {
     expect(wrapper.find('script').exists()).toBe(false)
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
+  })
+
+  it('右上角头像下拉菜单包含“关于作者”并支持新窗口跳转 http://www.junnote.cn', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.setAuth('token-u2', {
+      id: 18,
+      userName: '测试同学',
+      userRole: 'USER',
+    })
+
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    await router.isReady()
+
+    const GlassMenuStub = defineComponent({
+      props: ['items'],
+      emits: ['select'],
+      template: `
+        <div data-testid="account-menu-stub">
+          <button
+            v-for="it in items"
+            :key="it.value"
+            type="button"
+            :data-testid="'menu-item-' + it.value"
+            @click="$emit('select', it.value)"
+          >
+            {{ it.label }}
+          </button>
+        </div>
+      `,
+    })
+
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { GlassToaster: true, GlassMenu: GlassMenuStub },
+      },
+    })
+    await flushPromises()
+
+    const aboutBtn = wrapper.get('[data-testid="menu-item-about-author"]')
+    expect(aboutBtn.text()).toBe('关于作者')
+    await aboutBtn.trigger('click')
+
+    expect(openSpy).toHaveBeenCalledWith(
+      'http://www.junnote.cn',
+      '_blank',
+      'noopener,noreferrer',
+    )
+
+    wrapper.unmount()
   })
 })
